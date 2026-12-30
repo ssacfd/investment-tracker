@@ -28,7 +28,7 @@ test("calculates realised and unrealised profit after a sale", () => {
   assert.equal(result.realizedProfitEur, 10);
   assert.equal(result.unrealizedProfitEur, 60);
   assert.equal(result.totalProfitEur, 70);
-  assert.ok(result.portfolioXirr > 0);
+  assert.notEqual(result.portfolioXirr, null);
   assert.ok(result.assets[0].xirr > 0);
 });
 
@@ -39,4 +39,17 @@ test("uses the latest snapshot even when monthly rows are out of order", () => {
   ]);
   assert.equal(result.currentValueEur, 130);
   assert.equal(result.assets[0].unrealizedProfitEur, 30);
+});
+
+test("includes sale proceeds in portfolio XIRR and withholds profit when basis is missing", () => {
+  const result = calculatePortfolio([
+    { month: "2024-01", investment: "Index fund", contribution: 100, value: 100, currency: "EUR", inrPerEur: 1, country: "Unallocated" },
+    { month: "2025-01", investment: "Index fund", contribution: 0, value: 40, currency: "EUR", inrPerEur: 1, country: "Unallocated" },
+  ], [
+    { date: "2024-12-31", investment: "Index fund", type: "sale", amount: 50, currency: "EUR", inrPerEur: 1, costBasis: null },
+  ]);
+  assert.notEqual(result.portfolioXirr, null);
+  assert.equal(result.realizedProfitEur, null);
+  assert.equal(result.unrealizedProfitEur, null);
+  assert.equal(result.assets[0].totalProfitEur, null);
 });

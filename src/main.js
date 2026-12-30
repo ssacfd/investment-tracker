@@ -1,5 +1,4 @@
 import { calculatePortfolio } from "./analytics.js";
-import { downloadTemplate, parseWorkbook } from "./importer.js";
 import "./style.css";
 
 const STORAGE_KEY = "personal-investment-tracker-v1";
@@ -39,8 +38,9 @@ const money = (value, fractionDigits = 0) => new Intl.NumberFormat("en-IE", {
   currency: "EUR",
   maximumFractionDigits: fractionDigits,
 }).format(Number.isFinite(value) ? value : 0);
+const displayMoney = (value, fractionDigits = 0) => value == null ? "—" : money(value, fractionDigits);
 const percent = (value) => value == null ? "—" : `${(value * 100).toFixed(1)}%`;
-const signedClass = (value) => value >= 0 ? "positive" : "negative";
+const signedClass = (value) => value == null ? "neutral" : value >= 0 ? "positive" : "negative";
 
 function savePortfolio(next) {
   try {
@@ -107,9 +107,9 @@ function assetRows(assets) {
   return assets.map((asset, index) => `<tr>
     <td><span class="rank">${String(index + 1).padStart(2, "0")}</span><span class="asset-name">${escapeHtml(asset.investment)}</span><span class="asset-country">${escapeHtml(asset.country)}</span></td>
     <td>${money(asset.valueEur)}</td>
-    <td class="${signedClass(asset.totalProfitEur)}">${money(asset.totalProfitEur)}</td>
+    <td class="${signedClass(asset.totalProfitEur)}">${displayMoney(asset.totalProfitEur)}</td>
     <td class="${signedClass(asset.xirr ?? 0)}">${percent(asset.xirr)}</td>
-    <td>${money(asset.realizedProfitEur)}</td>
+    <td class="${signedClass(asset.realizedProfitEur)}">${displayMoney(asset.realizedProfitEur)}</td>
   </tr>`).join("");
 }
 
@@ -122,6 +122,8 @@ function render() {
       if (b.xirr == null) return -1;
       return b.xirr - a.xirr;
     }
+    if (a.totalProfitEur == null) return b.totalProfitEur == null ? 0 : 1;
+    if (b.totalProfitEur == null) return -1;
     return b.totalProfitEur - a.totalProfitEur;
   });
   app.innerHTML = `
@@ -145,14 +147,14 @@ function render() {
         </section>
 
         ${!hasData ? `<section class="welcome-card">
-          <div class="welcome-symbol">↗</div><div class="welcome-copy"><p class="eyebrow">GET STARTED</p><h2>Bring your portfolio into focus.</h2><p>Arrange your monthly contributions, current values, exchange rates, and transactions in the workbook template. Import it here to explore your returns.</p></div>
+          <div class="welcome-symbol">↗</div><div class="welcome-copy"><p class="eyebrow">GET STARTED</p><h2>Bring your portfolio into focus.</h2><p>Import your workbook with Summary_Invested and Current_Value. The withdrawls and Sale_Cost_Basis sheets are optional.</p></div>
           <div class="welcome-actions"><button class="button button-primary" id="welcome-import">Import a workbook</button><button class="text-button" id="welcome-template">Download the workbook template <span>↗</span></button></div>
         </section>` : ""}
 
         <section class="metric-grid" aria-label="Portfolio summary">
           <article class="metric-card metric-primary"><div class="metric-label">CURRENT PORTFOLIO VALUE <span class="metric-icon">◷</span></div><div class="metric-value">${money(metrics.currentValueEur)}</div><div class="metric-foot">Latest snapshot · EUR</div></article>
-          <article class="metric-card"><div class="metric-label">UNREALISED PROFIT</div><div class="metric-value ${signedClass(metrics.unrealizedProfitEur)}">${money(metrics.unrealizedProfitEur)}</div><div class="metric-foot">On current holdings</div></article>
-          <article class="metric-card"><div class="metric-label">REALISED PROFIT</div><div class="metric-value ${signedClass(metrics.realizedProfitEur)}">${money(metrics.realizedProfitEur)}</div><div class="metric-foot">Recorded sales · cost basis provided</div></article>
+          <article class="metric-card"><div class="metric-label">UNREALISED PROFIT</div><div class="metric-value ${signedClass(metrics.unrealizedProfitEur)}">${displayMoney(metrics.unrealizedProfitEur)}</div><div class="metric-foot">${metrics.unrealizedProfitEur == null ? "Add sale cost basis to calculate profit" : "On current holdings"}</div></article>
+          <article class="metric-card"><div class="metric-label">REALISED PROFIT</div><div class="metric-value ${signedClass(metrics.realizedProfitEur)}">${displayMoney(metrics.realizedProfitEur)}</div><div class="metric-foot">${metrics.realizedProfitEur == null ? "Add sale cost basis to calculate profit" : "Recorded sales · cost basis provided"}</div></article>
           <article class="metric-card"><div class="metric-label">PORTFOLIO XIRR</div><div class="metric-value">${percent(metrics.portfolioXirr)}</div><div class="metric-foot">Annualised, cash-flow weighted</div></article>
         </section>
 
@@ -166,7 +168,7 @@ function render() {
 
         <section class="panel investments-panel">
           <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Ranked by ${sortBy === "xirr" ? "XIRR" : "total profit"}. XIRR shows annualised, cash-flow weighted return.</p></div>
-            ${hasData ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>REALIZED + UNREALIZED</span><strong class="${signedClass(metrics.totalProfitEur)}">${money(metrics.totalProfitEur)}</strong></div></div>` : ""}
+            ${hasData ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>REALIZED + UNREALIZED</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
           <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th><th>CURRENT VALUE</th><th>TOTAL PROFIT</th><th>XIRR</th><th>REALISED</th></tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
         </section>
@@ -177,6 +179,7 @@ function render() {
     </div>`;
   document.querySelector("#import-button")?.addEventListener("click", () => fileInput.click());
   document.querySelector("#welcome-import")?.addEventListener("click", () => fileInput.click());
+  const downloadTemplate = async () => (await import("./importer.js")).downloadTemplate();
   document.querySelector("#template-button")?.addEventListener("click", downloadTemplate);
   document.querySelector("#welcome-template")?.addEventListener("click", downloadTemplate);
   document.querySelector("#sort-select")?.addEventListener("change", (event) => {
@@ -198,6 +201,7 @@ fileInput.addEventListener("change", async () => {
   if (!file) return;
   if (!window.confirm("Importing this workbook replaces the portfolio currently saved in this browser.")) return;
   try {
+    const { parseWorkbook } = await import("./importer.js");
     const imported = parseWorkbook(await file.arrayBuffer());
     savePortfolio(imported);
   } catch (error) {

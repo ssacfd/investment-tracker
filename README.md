@@ -10,14 +10,20 @@ A private, local-first portfolio dashboard. Workbook data stays in browser stora
 
 ## Workbook format
 
-Download `investment-tracker-template.xlsx` from the app. It has a `Monthly` sheet and an optional `Transactions` sheet:
+Import your existing `.xlsx` workbook directly. It must include:
 
-- **Monthly:** one row per investment per month. `contribution` is new money added that month, while `value` is the current holding value. Use `EUR` or `INR`; for INR rows, `inr_per_eur` is the number of INR equal to one EUR. Leave `country` blank to report that holding as `Unallocated`.
-- **Transactions:** use `sale` for a sale and enter `cost_basis` for the sold portion; realised profit is proceeds minus cost basis. Use `withdrawal` for money actually removed from the portfolio. A sale is treated as an internal portfolio event for portfolio XIRR.
-- Every transaction must be dated on or before that investment's latest monthly snapshot; add a newer snapshot after a sale or withdrawal.
+- **`Summary_Invested`** — new contributions made during each month (not cumulative amounts).
+- **`Current_Value`** — each investment's value at that month's snapshot.
 
-The importer expects this row-based template. If your current sheets have months in rows and investments in columns, reshape them into one row per investment per month in the template, then continue maintaining that workbook.
+Both sheets use months in column A; the investment names are in the first row. Keep the same names in the same columns across sheets. Columns B–N contain EUR amounts, columns O–AB contain INR amounts, and column AE contains the month's INR-per-EUR exchange rate. Column AC (monthly sum) and AD are ignored. Blank investment cells count as zero. The app combines the two currencies into EUR and marks country allocation as `Unallocated`, since these sheets do not contain country information.
+
+Two additional sheets are optional:
+
+- **`withdrawls`** (the app also accepts `withdrawals`) — enter the full EUR or INR sale proceeds under the investment and month sold.
+- **`Sale_Cost_Basis`** — enter the original cost of the portion sold, in the same investment column and month. Realised profit is sale proceeds minus this cost basis.
+
+You can import with only the two required sheets. If sale proceeds exist without matching cost basis, XIRR still includes those proceeds, but realised/unrealised profit is shown as unavailable until the cost basis is added. A sale's proceeds count as money returned from the tracked portfolio. The app currently accepts both this matrix layout and the earlier row-based `Monthly` / `Transactions` template.
 
 Importing a workbook replaces the portfolio saved in this browser. Re-import after updating your spreadsheets. Use the same browser and device to see the saved data.
 
-Portfolio XIRR uses contributions, withdrawals, and latest portfolio value. Per-investment XIRR also includes sale proceeds. Profit figures are informational and do not account for taxes, fees, or tax-lot accounting.
+Portfolio and per-investment XIRR use monthly contributions, sale proceeds, and the latest portfolio value. Profit figures are informational and do not account for taxes, fees, or tax-lot accounting.

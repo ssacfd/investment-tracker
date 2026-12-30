@@ -63,6 +63,7 @@ h1 span { color: var(--green); }
 .metric-primary .metric-foot { color: #b7cfc2; }
 .positive { color: #2e7a5e; }
 .negative { color: #b65c53; }
+.neutral { color: #929b94; }
 .metric-primary .metric-value { color: white; }
 .chart-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, .9fr); gap: 16px; margin-bottom: 16px; }
 .panel { background: var(--card); border: 1px solid #e8ebe6; border-radius: 9px; }

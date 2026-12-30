@@ -103,6 +103,10 @@ function positiveNumber(value, label, rowNumber, { allowZero = true } = {}) {
   return parsed;
 }
 
+function matrixAmount(value, label, rowNumber) {
+  return text(value) === "" ? 0 : positiveNumber(value, label, rowNumber);
+}
+
 function currencyAndRate(record, rowNumber) {
   const currency = text(record.currency).toUpperCase();
   if (!["EUR", "INR"].includes(currency)) {
@@ -117,8 +121,7 @@ function currencyAndRate(record, rowNumber) {
   return { currency, inrPerEur: rate };
 }
 
-export function parseWorkbook(buffer) {
-  const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
+function parseLegacyWorkbook(workbook) {
   const monthlySheetName = workbook.SheetNames.find((name) => name.trim().toLowerCase() === "monthly");
   if (!monthlySheetName) {
     throw new Error('Workbook must contain a "Monthly" sheet. Download the template for the required columns.');
@@ -208,26 +211,252 @@ export function parseWorkbook(buffer) {
   return { monthly, transactions };
 }
 
+function sheetNamed(workbook, names) {
+  const targets = new Set(names.map((name) => name.toLowerCase()));
+  const name = workbook.SheetNames.find((entry) => targets.has(entry.trim().toLowerCase()));
+  return name ? workbook.Sheets[name] : null;
+}
+
+function readWideSheet(sheet, sheetName, { optional = false } = {}) {
+  if (!sheet) return null;
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true, blankrows: true });
+  if (rows.length < 2 && !optional) throw new Error(`${sheetName} sheet needs a header row and at least one month of data.`);
+
+  const headers = rows[0] ?? [];
+  const investments = [];
+  const seen = new Set();
+  for (const [currency, start, end] of [["EUR", 1, 14], ["INR", 14, 28]]) {
+    for (let column = start; column < end; column += 1) {
+      const name = text(headers[column]);
+      if (!name) continue;
+      const key = `${currency}\u0000${name.toLocaleLowerCase()}`;
+      if (seen.has(key)) throw new Error(`${sheetName} has duplicate ${currency} investment header "${name}".`);
+      seen.add(key);
+      investments.push({ name, key, currency, column });
+    }
+  }
+  if (!investments.length) {
+    throw new Error(`${sheetName} needs investment names in columns B:N (EUR) or O:AB (INR).`);
+  }
+
+  const months = new Map();
+  for (let index = 1; index < rows.length; index += 1) {
+    const cells = rows[index] ?? [];
+    if (cells.every((cell) => text(cell) === "")) continue;
+    const month = normalizedMonth(cells[0]);
+    if (!month) throw new Error(`${sheetName} row ${index + 1}: enter a valid month in column A.`);
+    if (months.has(month)) throw new Error(`${sheetName} row ${index + 1}: ${month} appears more than once.`);
+    const exchangeValue = cells[30];
+    const inrPerEur = exchangeValue === "" || exchangeValue == null
+      ? NaN
+      : positiveNumber(exchangeValue, "EUR to INR exchange rate (column AE)", index + 1, { allowZero: false });
+    const entered = new Set();
+    const values = new Map();
+    for (const investment of investments) {
+      if (text(cells[investment.column]) !== "") entered.add(investment.key);
+      values.set(investment.key, matrixAmount(
+        cells[investment.column],
+        `${investment.name} amount`,
+        index + 1,
+      ));
+    }
+    if (investments.some((investment) => (
+      investment.currency === "INR" && values.get(investment.key) > 0
+    )) && !Number.isFinite(inrPerEur)) {
+      throw new Error(`${sheetName} row ${index + 1}: enter the EUR to INR exchange rate in column AE.`);
+    }
+    months.set(month, { month, inrPerEur, values, entered });
+  }
+  if (!months.size && !optional) throw new Error(`${sheetName} sheet has no month rows.`);
+  return { investments, months };
+}
+
+function checkMatchingInvestments(expected, actual, sheetName) {
+  if (!actual) return;
+  const expectedHeaders = expected.investments.map(({ column, key }) => `${column}:${key}`).sort();
+  const actualHeaders = actual.investments.map(({ column, key }) => `${column}:${key}`).sort();
+  if (expectedHeaders.length !== actualHeaders.length || expectedHeaders.some((value, index) => value !== actualHeaders[index])) {
+    throw new Error(`${sheetName} must use the same investment names in the same columns as Summary_Invested.`);
+  }
+}
+
+function eurAmount(amount, currency, inrPerEur) {
+  if (amount === 0) return 0;
+  return currency === "INR" ? amount / inrPerEur : amount;
+}
+
+function parseWideWorkbook(workbook) {
+  const invested = readWideSheet(sheetNamed(workbook, ["Summary_Invested"]), "Summary_Invested");
+  const current = readWideSheet(sheetNamed(workbook, ["Current_Value"]), "Current_Value");
+  if (!invested || !current) {
+    throw new Error('Workbook must contain "Summary_Invested" and "Current_Value" sheets.');
+  }
+  checkMatchingInvestments(invested, current, "Current_Value");
+
+  const withdrawalsSheet = sheetNamed(workbook, ["withdrawls", "withdrawals"]);
+  const saleCostBasisSheet = sheetNamed(workbook, ["Sale_Cost_Basis"]);
+  const withdrawals = readWideSheet(withdrawalsSheet, "withdrawls", { optional: true });
+  const saleCostBasis = readWideSheet(saleCostBasisSheet, "Sale_Cost_Basis", { optional: true });
+  checkMatchingInvestments(invested, withdrawals, "withdrawls");
+  checkMatchingInvestments(invested, saleCostBasis, "Sale_Cost_Basis");
+
+  for (const month of invested.months.keys()) {
+    if (!current.months.has(month)) {
+      throw new Error(`Current_Value is missing ${month}, which is listed in Summary_Invested.`);
+    }
+  }
+  for (const month of current.months.keys()) {
+    if (!invested.months.has(month)) {
+      throw new Error(`Summary_Invested is missing ${month}, which is listed in Current_Value.`);
+    }
+  }
+  for (const sheet of [
+    { name: "withdrawls", data: withdrawals },
+    { name: "Sale_Cost_Basis", data: saleCostBasis },
+  ]) {
+    if (!sheet.data) continue;
+    for (const month of sheet.data.months.keys()) {
+      if (!current.months.has(month)) {
+        throw new Error(`${sheet.name} lists ${month}, but Current_Value has no snapshot for that month.`);
+      }
+    }
+  }
+
+  const namesByKey = new Map();
+  const duplicateNames = new Set();
+  for (const investment of invested.investments) {
+    if ([...namesByKey.values()].some((name) => name.toLocaleLowerCase() === investment.name.toLocaleLowerCase())) {
+      duplicateNames.add(investment.name.toLocaleLowerCase());
+    }
+    namesByKey.set(investment.key, investment.name);
+  }
+  const displayName = (investment) => duplicateNames.has(investment.name.toLocaleLowerCase())
+    ? `${investment.name} (${investment.currency})`
+    : investment.name;
+
+  const monthly = [];
+  const contributionUnitsByInvestment = new Map();
+  for (const [month, investedRow] of invested.months) {
+    const currentRow = current.months.get(month);
+    for (const investment of invested.investments) {
+      const contributionEur = eurAmount(
+        investedRow.values.get(investment.key),
+        investment.currency,
+        investedRow.inrPerEur,
+      );
+      const valueEur = eurAmount(
+        currentRow.values.get(investment.key),
+        investment.currency,
+        currentRow.inrPerEur,
+      );
+      const name = displayName(investment);
+      monthly.push({
+        month,
+        investment: name,
+        contribution: contributionEur,
+        value: valueEur,
+        currency: "EUR",
+        inrPerEur: 1,
+        country: "Unallocated",
+      });
+      contributionUnitsByInvestment.set(
+        name,
+        (contributionUnitsByInvestment.get(name) ?? 0) + investedRow.values.get(investment.key),
+      );
+    }
+  }
+
+  const transactions = [];
+  const soldBasisUnitsByInvestment = new Map();
+  if (withdrawals) {
+    for (const [month, row] of withdrawals.months) {
+      const monthEnd = endOfMonth(month);
+      for (const investment of withdrawals.investments) {
+        const amount = row.values.get(investment.key);
+        const costBasisRow = saleCostBasis?.months.get(month);
+        const costBasis = costBasisRow?.values.get(investment.key);
+        const name = displayName(investment);
+        if (amount === 0) {
+          if (costBasis > 0) {
+            throw new Error(`Sale_Cost_Basis has a cost basis for ${name} in ${month}, but withdrawls has no sale proceeds.`);
+          }
+          continue;
+        }
+        if (costBasisRow?.entered.has(investment.key)) {
+          soldBasisUnitsByInvestment.set(
+            name,
+            (soldBasisUnitsByInvestment.get(name) ?? 0) + costBasis,
+          );
+        }
+        transactions.push({
+          date: monthEnd,
+          investment: name,
+          type: "sale",
+          amount: eurAmount(amount, investment.currency, row.inrPerEur),
+          currency: "EUR",
+          inrPerEur: 1,
+          costBasis: costBasisRow?.entered.has(investment.key)
+            ? eurAmount(costBasis, investment.currency, costBasisRow.inrPerEur)
+            : null,
+        });
+      }
+    }
+  }
+
+  if (saleCostBasis) {
+    for (const [month, row] of saleCostBasis.months) {
+      for (const investment of saleCostBasis.investments) {
+        if (row.values.get(investment.key) > 0
+          && (withdrawals?.months.get(month)?.values.get(investment.key) ?? 0) === 0) {
+          throw new Error(`Sale_Cost_Basis has a cost basis for ${investment.name} in ${month}, but withdrawls has no sale proceeds.`);
+        }
+      }
+    }
+  }
+
+  for (const [investment, basisUnits] of soldBasisUnitsByInvestment) {
+    if (basisUnits > (contributionUnitsByInvestment.get(investment) ?? 0) + 0.005) {
+      throw new Error(`Sale_Cost_Basis for ${investment} exceeds its recorded contributions in Summary_Invested.`);
+    }
+  }
+
+  return { monthly, transactions };
+}
+
+export function parseWorkbook(buffer) {
+  const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
+  if (sheetNamed(workbook, ["Summary_Invested"]) || sheetNamed(workbook, ["Current_Value"])) {
+    return parseWideWorkbook(workbook);
+  }
+  return parseLegacyWorkbook(workbook);
+}
+
 export function downloadTemplate() {
   const workbook = XLSX.utils.book_new();
+  const investmentHeaders = [
+    "Month",
+    ...Array.from({ length: 13 }, (_, index) => `EUR Investment ${index + 1}`),
+    ...Array.from({ length: 14 }, (_, index) => `INR Investment ${index + 1}`),
+    "Monthly Sum",
+    "",
+    "EUR to INR",
+  ];
   const instructionRows = [
     "Local Investment Tracker — workbook template",
-    "Keep all amounts in the currency specified on each row. Importing replaces the portfolio currently saved in this browser.",
-    "Monthly: one row per investment per month. Contribution is new money invested that month, not cumulative invested-to-date.",
-    "If your current sheets have investment types in columns, reshape them into one row per investment per month in this template.",
-    "For INR rows, enter the monthly INR amount equal to 1 EUR. For EUR rows, leave the rate blank or use 1.",
-    "Country may be blank; blank countries are reported as Unallocated.",
-    "Transactions: use sale for sold holdings and enter cost_basis in the same currency as proceeds. Use withdrawal for money removed from the portfolio.",
-    "Record the cost basis sold for each sale. A sale's realised profit is amount minus cost_basis.",
-    "A sale is an internal portfolio event for portfolio XIRR. Record money actually taken out as a withdrawal.",
-    "Transactions must be dated on or before that investment's latest Monthly snapshot.",
+    "Required sheets: Summary_Invested and Current_Value. Optional sheets: withdrawls and Sale_Cost_Basis.",
+    "Replace the example investment names in row 1 with the same names in the same columns on every sheet.",
+    "Column A is the month. Columns B:N are EUR amounts; columns O:AB are INR amounts. Column AE is INR per EUR.",
+    "Summary_Invested contains new contributions for the month, not cumulative totals. Current_Value contains that month's holding values.",
+    "In withdrawls, enter the full sale proceeds for each investment in the month it was sold.",
+    "In Sale_Cost_Basis, enter the original cost of the part sold, in the same currency as that investment's column.",
+    "You may omit withdrawls and Sale_Cost_Basis. Without Sale_Cost_Basis, realised and unrealised profit are unavailable for investments with sales.",
+    "Column AC (monthly sum) and AD are ignored. Country will appear as Unallocated because these sheets do not include country data.",
+    "Importing a workbook replaces the portfolio currently saved in this browser.",
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(instructionRows.map((text) => [text])), "Read Me");
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
-    ["month", "investment", "contribution", "value", "currency", "inr_per_eur", "country"],
-  ]), "Monthly");
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
-    ["date", "investment", "type", "amount", "currency", "inr_per_eur", "cost_basis"],
-  ]), "Transactions");
+  const headerRow = [investmentHeaders];
+  for (const sheetName of ["Summary_Invested", "Current_Value", "withdrawls", "Sale_Cost_Basis"]) {
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(headerRow), sheetName);
+  }
   XLSX.writeFile(workbook, "investment-tracker-template.xlsx");
 }

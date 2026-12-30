@@ -60,6 +60,7 @@ export function calculatePortfolio(monthly, transactions = []) {
   let totalContributions = 0;
   let totalWithdrawals = 0;
   let realizedProfit = 0;
+  let hasUnpricedSales = false;
 
   for (const row of monthly) {
     const contributionEur = toEur(row.contribution, row.currency, row.inrPerEur);
@@ -70,6 +71,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       contributionEur: 0,
       realizedProfitEur: 0,
       soldCostBasisEur: 0,
+      hasUnpricedSales: false,
       flows: [],
       snapshots: [],
     };
@@ -96,6 +98,15 @@ export function calculatePortfolio(monthly, transactions = []) {
       continue;
     }
 
+    portfolioFlows.push({ date: transaction.date, amount: amountEur });
+    if (transaction.costBasis == null) {
+      hasUnpricedSales = true;
+      if (holding) {
+        holding.hasUnpricedSales = true;
+        holding.flows.push({ date: transaction.date, amount: amountEur });
+      }
+      continue;
+    }
     const costBasisEur = toEur(transaction.costBasis, transaction.currency, transaction.inrPerEur);
     realizedProfit += amountEur - costBasisEur;
     if (holding) {
@@ -117,9 +128,10 @@ export function calculatePortfolio(monthly, transactions = []) {
       country: latest?.country ?? "Unallocated",
       contributionEur: holding.contributionEur,
       remainingCostBasisEur: remainingCostBasis,
-      realizedProfitEur: holding.realizedProfitEur,
-      unrealizedProfitEur,
-      totalProfitEur: holding.realizedProfitEur + unrealizedProfitEur,
+      realizedProfitEur: holding.hasUnpricedSales ? null : holding.realizedProfitEur,
+      unrealizedProfitEur: holding.hasUnpricedSales ? null : unrealizedProfitEur,
+      totalProfitEur: holding.hasUnpricedSales ? null : holding.realizedProfitEur + unrealizedProfitEur,
+      profitAvailable: !holding.hasUnpricedSales,
       xirr: calculateXirr([
         ...holding.flows,
         ...(latest ? [{ date: monthEndDate(latest.month), amount: latest.valueEur }] : []),
@@ -129,7 +141,10 @@ export function calculatePortfolio(monthly, transactions = []) {
 
   const latestMonth = [...timeline.keys()].sort().at(-1);
   const currentValueEur = assets.reduce((sum, asset) => sum + asset.valueEur, 0);
-  const unrealizedProfitEur = assets.reduce((sum, asset) => sum + asset.unrealizedProfitEur, 0);
+  const canCalculateProfit = !hasUnpricedSales;
+  const unrealizedProfitEur = canCalculateProfit
+    ? assets.reduce((sum, asset) => sum + asset.unrealizedProfitEur, 0)
+    : null;
   const finalDate = latestMonth ? monthEndDate(latestMonth) : null;
   const portfolioXirr = calculateXirr([
     ...portfolioFlows,
@@ -148,9 +163,9 @@ export function calculatePortfolio(monthly, transactions = []) {
     currentValueEur,
     totalContributionsEur: totalContributions,
     totalWithdrawalsEur: totalWithdrawals,
-    realizedProfitEur: realizedProfit,
+    realizedProfitEur: canCalculateProfit ? realizedProfit : null,
     unrealizedProfitEur,
-    totalProfitEur: realizedProfit + unrealizedProfitEur,
+    totalProfitEur: canCalculateProfit ? realizedProfit + unrealizedProfitEur : null,
     portfolioXirr,
     latestMonth,
   };

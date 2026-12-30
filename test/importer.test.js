@@ -10,6 +10,55 @@ function workbookBuffer(monthlyRows, transactionRows = []) {
   return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
 }
 
+function matrixSheet(investedRows, {
+  eur = ["Euro fund"],
+  inr = ["India ETF"],
+} = {}) {
+  const headers = Array(31).fill("");
+  headers[0] = "Month";
+  eur.forEach((name, index) => { headers[index + 1] = name; });
+  inr.forEach((name, index) => { headers[index + 14] = name; });
+  headers[28] = "Monthly Sum";
+  headers[30] = "EUR to INR";
+  const rows = [headers];
+  for (const { month, eurAmounts = [], inrAmounts = [], rate = 90 } of investedRows) {
+    const row = Array(31).fill("");
+    row[0] = month;
+    eurAmounts.forEach((amount, index) => { row[index + 1] = amount; });
+    inrAmounts.forEach((amount, index) => { row[index + 14] = amount; });
+    row[30] = rate;
+    rows.push(row);
+  }
+  return XLSX.utils.aoa_to_sheet(rows);
+}
+
+function wideWorkbook({ includeSales = false, includeCostBasis = false } = {}) {
+  const workbook = XLSX.utils.book_new();
+  const monthly = [
+    { month: "2024-01", eurAmounts: [100], inrAmounts: [9000] },
+    { month: "2024-02", eurAmounts: [50], inrAmounts: [0] },
+  ];
+  const values = [
+    { month: "2024-01", eurAmounts: [120], inrAmounts: [9900] },
+    { month: "2024-02", eurAmounts: [180], inrAmounts: [10800] },
+  ];
+  XLSX.utils.book_append_sheet(workbook, matrixSheet(monthly), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet(values), "Current_Value");
+  if (includeSales) {
+    XLSX.utils.book_append_sheet(workbook, matrixSheet([
+      { month: "2024-01" },
+      { month: "2024-02", eurAmounts: [30], inrAmounts: [1800] },
+    ]), "withdrawls");
+  }
+  if (includeCostBasis) {
+    XLSX.utils.book_append_sheet(workbook, matrixSheet([
+      { month: "2024-01" },
+      { month: "2024-02", eurAmounts: [20], inrAmounts: [1500] },
+    ]), "Sale_Cost_Basis");
+  }
+  return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
+}
+
 const monthlyHeaders = ["month", "investment", "contribution", "value", "currency", "inr_per_eur", "country"];
 const transactionHeaders = ["date", "investment", "type", "amount", "currency", "inr_per_eur", "cost_basis"];
 
@@ -58,4 +107,83 @@ test("rejects transactions without a matching monthly investment", () => {
     transactionHeaders,
     ["2024-01-15", "Unknown fund", "withdrawal", 10, "EUR", 1, ""],
   ])), /has no matching Monthly investment/);
+});
+
+test("imports the existing matrix workbook with only its two required sheets", () => {
+  const data = parseWorkbook(wideWorkbook());
+  assert.equal(data.monthly.length, 4);
+  assert.deepEqual(data.monthly.find((row) => row.investment === "India ETF" && row.month === "2024-01"), {
+    month: "2024-01",
+    investment: "India ETF",
+    contribution: 100,
+    value: 110,
+    currency: "EUR",
+    inrPerEur: 1,
+    country: "Unallocated",
+  });
+  assert.deepEqual(data.monthly.find((row) => row.investment === "Euro fund" && row.month === "2024-02"), {
+    month: "2024-02",
+    investment: "Euro fund",
+    contribution: 50,
+    value: 180,
+    currency: "EUR",
+    inrPerEur: 1,
+    country: "Unallocated",
+  });
+  assert.deepEqual(data.transactions, []);
+});
+
+test("accepts optional sheets that have headers but no month entries", () => {
+  const workbook = XLSX.utils.book_new();
+  const monthly = [{ month: "2024-01", eurAmounts: [100], inrAmounts: [9000] }];
+  const values = [{ month: "2024-01", eurAmounts: [120], inrAmounts: [9900] }];
+  XLSX.utils.book_append_sheet(workbook, matrixSheet(monthly), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet(values), "Current_Value");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([]), "withdrawls");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([]), "Sale_Cost_Basis");
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  assert.deepEqual(data.transactions, []);
+});
+
+test("imports optional monthly sale proceeds and cost basis", () => {
+  const data = parseWorkbook(wideWorkbook({ includeSales: true, includeCostBasis: true }));
+  assert.deepEqual(data.transactions, [
+    {
+      date: "2024-02-29",
+      investment: "Euro fund",
+      type: "sale",
+      amount: 30,
+      currency: "EUR",
+      inrPerEur: 1,
+      costBasis: 20,
+    },
+    {
+      date: "2024-02-29",
+      investment: "India ETF",
+      type: "sale",
+      amount: 20,
+      currency: "EUR",
+      inrPerEur: 1,
+      costBasis: 16.666666666666668,
+    },
+  ]);
+});
+
+test("allows sale proceeds without cost basis, but marks the basis missing", () => {
+  const data = parseWorkbook(wideWorkbook({ includeSales: true }));
+  assert.equal(data.transactions[0].costBasis, null);
+});
+
+test("requires every optional-sheet entry to have a current-value snapshot", () => {
+  const workbook = XLSX.utils.book_new();
+  const onlyJanuary = [{ month: "2024-01", eurAmounts: [100], inrAmounts: [9000] }];
+  XLSX.utils.book_append_sheet(workbook, matrixSheet(onlyJanuary), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet(onlyJanuary), "Current_Value");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-02", eurAmounts: [10], inrAmounts: [0] },
+  ]), "withdrawls");
+  assert.throws(
+    () => parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" })),
+    /withdrawls lists 2024-02, but Current_Value has no snapshot/,
+  );
 });
