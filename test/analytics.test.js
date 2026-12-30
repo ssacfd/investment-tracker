@@ -53,3 +53,16 @@ test("includes sale proceeds in portfolio XIRR and withholds profit when basis i
   assert.equal(result.unrealizedProfitEur, null);
   assert.equal(result.assets[0].totalProfitEur, null);
 });
+
+test("uses all invested months in the chart and computes absolute return", () => {
+  const result = calculatePortfolio([
+    { month: "2025-01", investment: "Index fund", contribution: 100, value: 100, currency: "EUR", inrPerEur: 1, country: "Unallocated" },
+    { month: "2025-02", investment: "Index fund", contribution: 0, value: null, hasValue: false, currency: "EUR", inrPerEur: 1, country: "Unallocated" },
+    { month: "2026-01", investment: "Index fund", contribution: 0, value: 120, currency: "EUR", inrPerEur: 1, country: "Unallocated" },
+  ]);
+  assert.deepEqual(result.history.map((point) => point.month), ["2025-01", "2025-02", "2026-01"]);
+  assert.equal(result.history[1].valueEur, null);
+  assert.equal(result.totalContributionsEur, 100);
+  assert.equal(result.assets[0].absoluteReturnPct, 0.2);
+  assert.ok(result.portfolioXirr > 0.18 && result.portfolioXirr < 0.2);
+});

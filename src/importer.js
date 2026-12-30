@@ -37,6 +37,13 @@ function dateParts(value) {
   }
 
   const text = String(value ?? "").trim();
+  const namedMonth = text.match(/^([a-z]{3,9})[\s./_-]*(\d{4})$/i);
+  if (namedMonth) {
+    const parsed = new Date(`${namedMonth[1]} 1, ${namedMonth[2]} UTC`);
+    if (!Number.isNaN(parsed.valueOf())) {
+      return { year: parsed.getUTCFullYear(), month: parsed.getUTCMonth() + 1, day: 1 };
+    }
+  }
   const iso = text.match(/^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?/);
   if (iso) return { year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3] || 1) };
   const slash = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -285,6 +292,59 @@ function eurAmount(amount, currency, inrPerEur) {
   return currency === "INR" ? amount / inrPerEur : amount;
 }
 
+function countryExposure(investment) {
+  if (investment.currency === "INR") {
+    return { weights: [{ country: "India", weight: 100 }], reference: "INR-denominated holding assumed to be India" };
+  }
+  const name = investment.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (name.includes("emergingmarket") || name.includes("msciem")) {
+    return {
+      weights: [
+        { country: "Taiwan", weight: 27.2 },
+        { country: "China", weight: 20.28 },
+        { country: "South Korea", weight: 18.14 },
+        { country: "India", weight: 13.87 },
+        { country: "Brazil", weight: 4.09 },
+        { country: "Other emerging markets", weight: 16.42 },
+      ],
+      reference: "MSCI Emerging Markets Index factsheet (Nov 2026)",
+      url: "https://www.msci.com/documents/10199/255599/msci-emerging-markets-index-usd-net.pdf",
+    };
+  }
+  if (name.includes("msciexusa") || name.includes("worldexusa")) {
+    return {
+      weights: [
+        { country: "Japan", weight: 20.89 },
+        { country: "United Kingdom", weight: 12.96 },
+        { country: "Canada", weight: 12.6 },
+        { country: "Switzerland", weight: 8.71 },
+        { country: "France", weight: 8.42 },
+        { country: "Other developed markets", weight: 36.42 },
+      ],
+      reference: "MSCI World ex USA Index factsheet",
+      url: "https://www.msci.com/documents/10199/255599/msci-world-ex-usa-index-net.pdf",
+    };
+  }
+  if (name.includes("msciworld")) {
+    return {
+      weights: [
+        { country: "United States", weight: 72.85 },
+        { country: "Japan", weight: 5.67 },
+        { country: "United Kingdom", weight: 3.52 },
+        { country: "Canada", weight: 3.42 },
+        { country: "Switzerland", weight: 2.37 },
+        { country: "Other developed markets", weight: 12.17 },
+      ],
+      reference: "MSCI World Index factsheet (Jun 2026)",
+      url: "https://www.msci.com/documents/10199/255599/msci-world-index.pdf?t=jun2026cache",
+    };
+  }
+  if (name.includes("sp500") || name.includes("sandp500")) {
+    return { weights: [{ country: "United States", weight: 100 }], reference: "S&P 500 index assumed" };
+  }
+  return { weights: [{ country: "Unallocated", weight: 100 }], reference: null };
+}
+
 function parseWideWorkbook(workbook) {
   const invested = readWideSheet(sheetNamed(workbook, ["Summary_Invested"]), "Summary_Invested");
   const current = readWideSheet(sheetNamed(workbook, ["Current_Value"]), "Current_Value");
@@ -333,20 +393,52 @@ function parseWideWorkbook(workbook) {
       const contributionEur = investedRow
         ? eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur)
         : 0;
-      const valueEur = eurAmount(
-        currentRow.values.get(investment.key),
-        investment.currency,
-        currentRow.inrPerEur,
-      );
+      const {
+        weights: countryWeights,
+        reference: countryReference,
+        url: countryReferenceUrl,
+      } = countryExposure(investment);
       const name = displayName(investment);
       monthly.push({
         month,
         investment: name,
         contribution: contributionEur,
-        value: valueEur,
+        value: eurAmount(
+          currentRow.values.get(investment.key),
+          investment.currency,
+          currentRow.inrPerEur,
+        ),
         currency: "EUR",
         inrPerEur: 1,
-        country: "Unallocated",
+        country: countryWeights.length === 1 ? countryWeights[0].country : "Multiple countries",
+        countryWeights,
+        countryReference,
+        countryReferenceUrl,
+      });
+      contributionUnitsByInvestment.set(
+        name,
+        (contributionUnitsByInvestment.get(name) ?? 0) + contributionAmount,
+      );
+    }
+  }
+  for (const [month, investedRow] of invested.months) {
+    if (current.months.has(month)) continue;
+    for (const investment of invested.investments) {
+      const contributionAmount = investedRow.values.get(investment.key);
+      const { weights: countryWeights, reference: countryReference, url: countryReferenceUrl } = countryExposure(investment);
+      const name = displayName(investment);
+      monthly.push({
+        month,
+        investment: name,
+        contribution: eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur),
+        value: null,
+        hasValue: false,
+        currency: "EUR",
+        inrPerEur: 1,
+        country: countryWeights.length === 1 ? countryWeights[0].country : "Multiple countries",
+        countryWeights,
+        countryReference,
+        countryReferenceUrl,
       });
       contributionUnitsByInvestment.set(
         name,

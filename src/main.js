@@ -1,4 +1,4 @@
-import { calculatePortfolio } from "./analytics.js";
+import { calculatePortfolio, toEur } from "./analytics.js";
 import "./style.css";
 
 const STORAGE_KEY = "personal-investment-tracker-v1";
@@ -62,12 +62,24 @@ function lineChart(history) {
   const right = 18;
   const top = 14;
   const bottom = 34;
-  const values = history.flatMap((point) => [point.valueEur, point.cumulativeContributionsEur]);
+  const values = history.flatMap((point) => [point.valueEur, point.cumulativeContributionsEur]).filter(Number.isFinite);
   const max = Math.max(...values, 1);
   const x = (index) => left + (history.length === 1 ? 0 : index * (width - left - right) / (history.length - 1));
   const y = (value) => height - bottom - (value / max) * (height - top - bottom);
-  const portfolioPoints = history.map((point, index) => `${x(index)},${y(point.valueEur)}`).join(" ");
-  const contributionPoints = history.map((point, index) => `${x(index)},${y(point.cumulativeContributionsEur)}`).join(" ");
+  const lineSegments = (accessor, className) => {
+    const segments = [];
+    let segment = [];
+    history.forEach((point, index) => {
+      const value = accessor(point);
+      if (Number.isFinite(value)) segment.push(`${x(index)},${y(value)}`);
+      else if (segment.length) {
+        segments.push(`<polyline points="${segment.join(" ")}" class="chart-line ${className}"/>`);
+        segment = [];
+      }
+    });
+    if (segment.length) segments.push(`<polyline points="${segment.join(" ")}" class="chart-line ${className}"/>`);
+    return segments.join("");
+  };
   const grid = [0, 0.5, 1].map((fraction) => {
     const lineY = top + fraction * (height - top - bottom);
     const label = money(max * (1 - fraction));
@@ -75,18 +87,24 @@ function lineChart(history) {
   }).join("");
   const labelIndices = [...new Set([0, Math.floor((history.length - 1) / 2), history.length - 1])];
   const labels = labelIndices.map((index) => `<text x="${x(index)}" y="${height - 8}" text-anchor="middle" class="axis-label">${escapeHtml(history[index].month)}</text>`).join("");
-  const dots = history.map((point, index) => `<circle cx="${x(index)}" cy="${y(point.valueEur)}" r="3.5" class="chart-dot"><title>${escapeHtml(point.month)} · ${money(point.valueEur)}</title></circle>`).join("");
+  const dots = history.map((point, index) => Number.isFinite(point.valueEur)
+    ? `<circle cx="${x(index)}" cy="${y(point.valueEur)}" r="3.5" class="chart-dot"><title>${escapeHtml(point.month)} · ${money(point.valueEur)}</title></circle>`
+    : "").join("");
   return `<svg class="line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Portfolio value compared with cumulative contributions">
     ${grid}
-    <polyline points="${contributionPoints}" class="chart-line contributions-line"/>
-    <polyline points="${portfolioPoints}" class="chart-line value-line"/>
+    ${lineSegments((point) => point.cumulativeContributionsEur, "contributions-line")}
+    ${lineSegments((point) => point.valueEur, "value-line")}
     ${dots}${labels}
   </svg>`;
 }
 
 function countryAllocation(assets) {
   const groups = new Map();
-  for (const asset of assets) groups.set(asset.country, (groups.get(asset.country) ?? 0) + asset.valueEur);
+  for (const asset of assets) {
+    for (const { country, weight } of asset.countryWeights) {
+      groups.set(country, (groups.get(country) ?? 0) + asset.valueEur * weight / 100);
+    }
+  }
   const entries = [...groups.entries()].filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
   const total = entries.reduce((sum, [, value]) => sum + value, 0);
   if (!total) return '<div class="chart-empty">Country allocation appears after importing current values.</div>';
@@ -103,14 +121,58 @@ function countryAllocation(assets) {
 }
 
 function assetRows(assets) {
-  if (!assets.length) return '<tr><td colspan="5" class="table-empty">Import a workbook to see your investments.</td></tr>';
+  if (!assets.length) return '<tr><td colspan="7" class="table-empty">Import a workbook to see your investments.</td></tr>';
   return assets.map((asset, index) => `<tr>
-    <td><span class="rank">${String(index + 1).padStart(2, "0")}</span><span class="asset-name">${escapeHtml(asset.investment)}</span><span class="asset-country">${escapeHtml(asset.country)}</span></td>
+    <td><span class="rank">${String(index + 1).padStart(2, "0")}</span><button class="asset-link" data-investment="${escapeHtml(asset.investment)}">${escapeHtml(asset.investment)}</button><span class="asset-country">${escapeHtml(asset.country)}</span></td>
+    <td>${money(asset.contributionEur)}</td>
     <td>${money(asset.valueEur)}</td>
     <td class="${signedClass(asset.totalProfitEur)}">${displayMoney(asset.totalProfitEur)}</td>
+    <td class="${signedClass(asset.absoluteReturnPct)}">${percent(asset.absoluteReturnPct)}</td>
     <td class="${signedClass(asset.xirr ?? 0)}">${percent(asset.xirr)}</td>
     <td class="${signedClass(asset.realizedProfitEur)}">${displayMoney(asset.realizedProfitEur)}</td>
   </tr>`).join("");
+}
+
+function showInvestmentDetails(asset) {
+  const monthlyRows = portfolio.monthly
+    .filter((row) => row.investment === asset.investment)
+    .sort((a, b) => a.month.localeCompare(b.month));
+  const transactions = portfolio.transactions
+    .filter((transaction) => transaction.investment === asset.investment)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const byMonth = new Map();
+  for (const transaction of transactions) {
+    const month = transaction.date.slice(0, 7);
+    const item = byMonth.get(month) ?? { proceeds: 0, withdrawn: 0, costBasis: 0, hasUnknownBasis: false };
+    const amountEur = toEur(transaction.amount, transaction.currency, transaction.inrPerEur);
+    item.proceeds += transaction.type === "sale" ? amountEur : 0;
+    item.withdrawn += transaction.type === "withdrawal" ? amountEur : 0;
+    if (transaction.type === "sale" && transaction.costBasis == null) item.hasUnknownBasis = true;
+    if (transaction.type === "sale" && transaction.costBasis != null) {
+      item.costBasis += toEur(transaction.costBasis, transaction.currency, transaction.inrPerEur);
+    }
+    byMonth.set(month, item);
+  }
+  const historyRows = monthlyRows.map((row) => {
+    const sale = byMonth.get(row.month);
+    return `<tr><td>${escapeHtml(row.month)}</td><td>${money(toEur(row.contribution, row.currency, row.inrPerEur))}</td><td>${sale ? money(sale.proceeds) : "—"}</td><td>${sale ? money(sale.withdrawn) : "—"}</td><td>${sale?.hasUnknownBasis ? "—" : sale ? money(sale.costBasis) : "—"}</td><td>${row.hasValue === false || row.value == null ? "—" : money(toEur(row.value, row.currency, row.inrPerEur))}</td></tr>`;
+  }).join("");
+  const countryRows = asset.countryWeights.map(({ country, weight }) => {
+    const amount = asset.valueEur * weight / 100;
+    return `<tr><td>${escapeHtml(country)}</td><td>${weight.toFixed(2)}%</td><td>${money(amount, 2)}</td></tr>`;
+  }).join("");
+  const dialog = document.querySelector("#investment-dialog");
+  const source = asset.countryReferenceUrl
+    ? `<a href="${escapeHtml(asset.countryReferenceUrl)}" target="_blank" rel="noreferrer">${escapeHtml(asset.countryReference)}</a>`
+    : escapeHtml(asset.countryReference ?? "");
+  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">INVESTMENT DETAILS</p><h2>${escapeHtml(asset.investment)}</h2><p class="detail-subtitle">Invested ${money(asset.contributionEur)} · Current value ${money(asset.valueEur)} · Absolute return ${percent(asset.absoluteReturnPct)} · XIRR ${percent(asset.xirr)}</p></div><button class="dialog-close" aria-label="Close details">×</button></div>
+    ${asset.countryWeights.length > 1 || asset.countryWeights[0]?.country !== "Unallocated" ? `<section class="detail-section"><h3>Estimated country exposure</h3><div class="detail-table-wrap"><table><thead><tr><th>COUNTRY / REGION</th><th>INDEX WEIGHT</th><th>YOUR EXPOSURE</th></tr></thead><tbody>${countryRows}</tbody></table></div><p class="detail-note">${source ? `Reference: ${source}. ` : ""}Benchmark index weights are indicative, not a live breakdown of this specific fund. “Other” groups countries not listed individually.</p></section>` : ""}
+    <section class="detail-section"><h3>Monthly history & transactions</h3><div class="detail-table-wrap"><table><thead><tr><th>MONTH</th><th>INVESTED</th><th>SALE PROCEEDS</th><th>WITHDRAWN</th><th>COST BASIS</th><th>CURRENT VALUE</th></tr></thead><tbody>${historyRows || '<tr><td colspan="6">No monthly history available.</td></tr>'}</tbody></table></div></section>`;
+  dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
+  dialog.onclick = (event) => {
+    if (event.target === dialog) dialog.close();
+  };
+  dialog.showModal();
 }
 
 function render() {
@@ -155,7 +217,7 @@ function render() {
           <article class="metric-card metric-primary"><div class="metric-label">CURRENT PORTFOLIO VALUE <span class="metric-icon">◷</span></div><div class="metric-value">${money(metrics.currentValueEur)}</div><div class="metric-foot">Latest snapshot · EUR</div></article>
           <article class="metric-card"><div class="metric-label">UNREALISED PROFIT</div><div class="metric-value ${signedClass(metrics.unrealizedProfitEur)}">${displayMoney(metrics.unrealizedProfitEur)}</div><div class="metric-foot">${metrics.unrealizedProfitEur == null ? "Add sale cost basis to calculate profit" : "On current holdings"}</div></article>
           <article class="metric-card"><div class="metric-label">REALISED PROFIT</div><div class="metric-value ${signedClass(metrics.realizedProfitEur)}">${displayMoney(metrics.realizedProfitEur)}</div><div class="metric-foot">${metrics.realizedProfitEur == null ? "Add sale cost basis to calculate profit" : "Recorded sales · cost basis provided"}</div></article>
-          <article class="metric-card"><div class="metric-label">PORTFOLIO XIRR</div><div class="metric-value">${percent(metrics.portfolioXirr)}</div><div class="metric-foot">Annualised, cash-flow weighted</div></article>
+          <article class="metric-card"><div class="metric-label">PORTFOLIO XIRR</div><div class="metric-value">${percent(metrics.portfolioXirr)}</div><div class="metric-foot">Annualised · contributions dated mid-month</div></article>
         </section>
 
         <section class="chart-grid">
@@ -167,16 +229,23 @@ function render() {
         </section>
 
         <section class="panel investments-panel">
-          <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Ranked by ${sortBy === "xirr" ? "XIRR" : "total profit"}. XIRR shows annualised, cash-flow weighted return.</p></div>
+          <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Absolute return is total profit divided by total amount invested. Select an investment for history and country exposure.</p></div>
             ${hasData ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>REALIZED + UNREALIZED</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
-          <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th><th>CURRENT VALUE</th><th>TOTAL PROFIT</th><th>XIRR</th><th>REALISED</th></tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th><th>INVESTED</th><th>CURRENT VALUE</th><th>TOTAL PROFIT</th><th>ABS. RETURN</th><th>XIRR</th><th>REALISED</th></tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
         </section>
 
         <footer class="footer"><div><span class="footer-logo">P</span><span>Built for a more considered view of your wealth.</span></div><div class="footer-actions">${hasData ? '<button class="text-button danger-button" id="clear-button">Clear local portfolio</button>' : ""}<span>EUR reporting · Local storage only</span></div></footer>
         <p class="disclaimer">For personal tracking and informational purposes only. This app does not provide investment or tax advice.</p>
       </main>
     </div>`;
+  app.insertAdjacentHTML("beforeend", '<dialog class="detail-dialog" id="investment-dialog"></dialog>');
+  document.querySelectorAll(".asset-link").forEach((button) => {
+    button.addEventListener("click", () => {
+      const asset = metrics.assets.find((entry) => entry.investment === button.dataset.investment);
+      if (asset) showInvestmentDetails(asset);
+    });
+  });
   document.querySelector("#import-button")?.addEventListener("click", () => fileInput.click());
   document.querySelector("#welcome-import")?.addEventListener("click", () => fileInput.click());
   const downloadTemplate = async () => (await import("./importer.js")).downloadTemplate();

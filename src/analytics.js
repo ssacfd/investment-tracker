@@ -64,7 +64,8 @@ export function calculatePortfolio(monthly, transactions = []) {
 
   for (const row of monthly) {
     const contributionEur = toEur(row.contribution, row.currency, row.inrPerEur);
-    const valueEur = toEur(row.value, row.currency, row.inrPerEur);
+    const hasValue = row.hasValue !== false && row.value != null;
+    const valueEur = hasValue ? toEur(row.value, row.currency, row.inrPerEur) : null;
     const holding = holdings.get(row.investment) ?? {
       investment: row.investment,
       country: row.country || "Unallocated",
@@ -77,13 +78,22 @@ export function calculatePortfolio(monthly, transactions = []) {
     };
     holding.contributionEur += contributionEur;
     holding.flows.push({ date: `${row.month}-15`, amount: -contributionEur });
-    holding.snapshots.push({ month: row.month, valueEur, country: row.country || "Unallocated" });
+    if (hasValue) {
+      holding.snapshots.push({
+        month: row.month,
+        valueEur,
+        country: row.country || "Unallocated",
+        countryWeights: row.countryWeights ?? [{ country: row.country || "Unallocated", weight: 100 }],
+        countryReference: row.countryReference ?? null,
+        countryReferenceUrl: row.countryReferenceUrl ?? null,
+      });
+    }
     holdings.set(row.investment, holding);
     portfolioFlows.push({ date: `${row.month}-15`, amount: -contributionEur });
     totalContributions += contributionEur;
 
-    const point = timeline.get(row.month) ?? { month: row.month, valueEur: 0, contributionsEur: 0 };
-    point.valueEur += valueEur;
+    const point = timeline.get(row.month) ?? { month: row.month, valueEur: null, contributionsEur: 0 };
+    if (hasValue) point.valueEur = (point.valueEur ?? 0) + valueEur;
     point.contributionsEur += contributionEur;
     timeline.set(row.month, point);
   }
@@ -126,11 +136,18 @@ export function calculatePortfolio(monthly, transactions = []) {
       investment: holding.investment,
       valueEur: latest?.valueEur ?? 0,
       country: latest?.country ?? "Unallocated",
+      countryWeights: latest?.countryWeights ?? [{ country: "Unallocated", weight: 100 }],
+      countryReference: latest?.countryReference ?? null,
+      countryReferenceUrl: latest?.countryReferenceUrl ?? null,
+      latestMonth: latest?.month ?? null,
       contributionEur: holding.contributionEur,
       remainingCostBasisEur: remainingCostBasis,
       realizedProfitEur: holding.hasUnpricedSales ? null : holding.realizedProfitEur,
       unrealizedProfitEur: holding.hasUnpricedSales ? null : unrealizedProfitEur,
       totalProfitEur: holding.hasUnpricedSales ? null : holding.realizedProfitEur + unrealizedProfitEur,
+      absoluteReturnPct: holding.hasUnpricedSales || holding.contributionEur === 0
+        ? null
+        : (holding.realizedProfitEur + unrealizedProfitEur) / holding.contributionEur,
       profitAvailable: !holding.hasUnpricedSales,
       xirr: calculateXirr([
         ...holding.flows,
@@ -140,12 +157,15 @@ export function calculatePortfolio(monthly, transactions = []) {
   });
 
   const latestMonth = [...timeline.keys()].sort().at(-1);
+  const latestValuationMonth = assets.reduce((latest, asset) => (
+    asset.latestMonth && (!latest || asset.latestMonth > latest) ? asset.latestMonth : latest
+  ), null);
   const currentValueEur = assets.reduce((sum, asset) => sum + asset.valueEur, 0);
   const canCalculateProfit = !hasUnpricedSales;
   const unrealizedProfitEur = canCalculateProfit
     ? assets.reduce((sum, asset) => sum + asset.unrealizedProfitEur, 0)
     : null;
-  const finalDate = latestMonth ? monthEndDate(latestMonth) : null;
+  const finalDate = latestValuationMonth ? monthEndDate(latestValuationMonth) : null;
   const portfolioXirr = calculateXirr([
     ...portfolioFlows,
     ...(finalDate ? [{ date: finalDate, amount: currentValueEur }] : []),

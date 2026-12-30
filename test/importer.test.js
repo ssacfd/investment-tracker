@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as XLSX from "@e965/xlsx";
+import { calculatePortfolio } from "../src/analytics.js";
 import { parseWorkbook } from "../src/importer.js";
 
 function workbookBuffer(monthlyRows, transactionRows = []) {
@@ -112,28 +113,21 @@ test("rejects transactions without a matching monthly investment", () => {
 test("imports the existing matrix workbook with only its two required sheets", () => {
   const data = parseWorkbook(wideWorkbook());
   assert.equal(data.monthly.length, 4);
-  assert.deepEqual(data.monthly.find((row) => row.investment === "India ETF" && row.month === "2024-01"), {
-    month: "2024-01",
-    investment: "India ETF",
-    contribution: 100,
-    value: 110,
-    currency: "EUR",
-    inrPerEur: 1,
-    country: "Unallocated",
-  });
-  assert.deepEqual(data.monthly.find((row) => row.investment === "Euro fund" && row.month === "2024-02"), {
-    month: "2024-02",
-    investment: "Euro fund",
-    contribution: 50,
-    value: 180,
-    currency: "EUR",
-    inrPerEur: 1,
-    country: "Unallocated",
-  });
+  const india = data.monthly.find((row) => row.investment === "India ETF" && row.month === "2024-01");
+  assert.equal(india.contribution, 100);
+  assert.equal(india.value, 110);
+  assert.equal(india.country, "India");
+  const euro = data.monthly.find((row) => row.investment === "Euro fund" && row.month === "2024-02");
+  assert.equal(euro.contribution, 50);
+  assert.equal(euro.value, 180);
+  const analysis = calculatePortfolio(data.monthly);
+  const analyzedEuro = analysis.assets.find((asset) => asset.investment === "Euro fund");
+  assert.equal(analyzedEuro.contributionEur, 150);
+  assert.equal(analyzedEuro.valueEur, 180);
   assert.deepEqual(data.transactions, []);
 });
 
-test("uses Current_Value months and skips invested-only months", () => {
+test("retains invested-only months as contribution events without a current value", () => {
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, matrixSheet([
     { month: "2024-01", eurAmounts: [100], inrAmounts: [9000] },
@@ -145,9 +139,47 @@ test("uses Current_Value months and skips invested-only months", () => {
   ]), "Current_Value");
 
   const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
-  assert.deepEqual([...new Set(data.monthly.map((row) => row.month))], ["2024-01", "2024-02"]);
+  assert.deepEqual([...new Set(data.monthly.map((row) => row.month))], ["2024-01", "2024-02", "2024-03"]);
   assert.equal(data.monthly.find((row) => row.month === "2024-02" && row.investment === "Euro fund").contribution, 0);
   assert.equal(data.monthly.find((row) => row.month === "2024-02" && row.investment === "India ETF").contribution, 0);
+  const missingSnapshot = data.monthly.find((row) => row.month === "2024-03" && row.investment === "Euro fund");
+  assert.equal(missingSnapshot.contribution, 50);
+  assert.equal(missingSnapshot.value, null);
+  assert.equal(missingSnapshot.hasValue, false);
+});
+
+test("parses month labels such as Jan2026 and attributes named index funds", () => {
+  const workbook = XLSX.utils.book_new();
+  const investments = ["S&P 500", "Emerging Markets", "MSCI World", "MSCI ex-USA"];
+  const row = { month: "Jan2026", eurAmounts: [100, 100, 100, 100] };
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([row], { eur: investments, inr: [] }), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "Jan2026", eurAmounts: [110, 110, 110, 110] },
+  ], { eur: investments, inr: [] }), "Current_Value");
+
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  assert.ok(data.monthly.every((item) => item.month === "2026-01"));
+  const world = data.monthly.find((item) => item.investment === "MSCI World");
+  assert.equal(world.country, "Multiple countries");
+  assert.equal(world.countryWeights.find((item) => item.country === "United States").weight, 72.85);
+  assert.match(world.countryReferenceUrl, /^https:\/\/www\.msci\.com\//);
+  assert.match(world.countryReference, /MSCI World/);
+  assert.equal(data.monthly.find((item) => item.investment === "S&P 500").country, "United States");
+  assert.equal(data.monthly.find((item) => item.investment === "Emerging Markets").countryWeights[0].country, "Taiwan");
+  assert.equal(data.monthly.find((item) => item.investment === "MSCI ex-USA").countryWeights[0].country, "Japan");
+});
+
+test("reads period decimals using a dot", () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "Jan2026", eurAmounts: ["125.75"], inrAmounts: ["905.5"], rate: "90.5" },
+  ]), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "Jan2026", eurAmounts: ["150.25"], inrAmounts: ["1000.5"], rate: "90.5" },
+  ]), "Current_Value");
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  assert.equal(data.monthly.find((item) => item.investment === "Euro fund").contribution, 125.75);
+  assert.ok(Math.abs(data.monthly.find((item) => item.investment === "India ETF").contribution - 905.5 / 90.5) < 1e-10);
 });
 
 test("accepts optional sheets that have headers but no month entries", () => {
