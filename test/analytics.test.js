@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { calculatePortfolio, calculateXirr, toEur } from "../src/analytics.js";
+
+test("converts INR to the EUR reporting currency using INR per EUR", () => {
+  assert.equal(toEur(900, "INR", 90), 10);
+  assert.equal(toEur(10, "EUR", 1), 10);
+});
+
+test("calculates an annualised return for irregular cash flows", () => {
+  const result = calculateXirr([
+    { date: "2024-01-01", amount: -100 },
+    { date: "2025-01-01", amount: 110 },
+  ]);
+  assert.ok(result > 0.09 && result < 0.11);
+  assert.equal(calculateXirr([{ date: "2024-01-01", amount: -100 }]), null);
+});
+
+test("calculates realised and unrealised profit after a sale", () => {
+  const result = calculatePortfolio([
+    { month: "2024-01", investment: "Index fund", contribution: 100, value: 120, currency: "EUR", inrPerEur: 1, country: "Ireland" },
+    { month: "2024-02", investment: "Index fund", contribution: 50, value: 190, currency: "EUR", inrPerEur: 1, country: "Ireland" },
+  ], [
+    { date: "2024-02-15", investment: "Index fund", type: "sale", amount: 30, currency: "EUR", inrPerEur: 1, costBasis: 20 },
+  ]);
+
+  assert.equal(result.currentValueEur, 190);
+  assert.equal(result.realizedProfitEur, 10);
+  assert.equal(result.unrealizedProfitEur, 60);
+  assert.equal(result.totalProfitEur, 70);
+  assert.ok(result.portfolioXirr > 0);
+  assert.ok(result.assets[0].xirr > 0);
+});
+
+test("uses the latest snapshot even when monthly rows are out of order", () => {
+  const result = calculatePortfolio([
+    { month: "2024-02", investment: "Bond fund", contribution: 0, value: 130, currency: "EUR", inrPerEur: 1, country: "France" },
+    { month: "2024-01", investment: "Bond fund", contribution: 100, value: 110, currency: "EUR", inrPerEur: 1, country: "France" },
+  ]);
+  assert.equal(result.currentValueEur, 130);
+  assert.equal(result.assets[0].unrealizedProfitEur, 30);
+});

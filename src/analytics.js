@@ -1,0 +1,157 @@
+export function toEur(amount, currency, inrPerEur = 1) {
+  if (currency === "EUR") return amount;
+  if (currency === "INR" && inrPerEur > 0) return amount / inrPerEur;
+  throw new Error(`Cannot convert ${currency} to EUR using the supplied exchange rate.`);
+}
+
+function dateAtUtc(date) {
+  return new Date(`${date}T00:00:00.000Z`);
+}
+
+function monthEndDate(month) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
+}
+
+export function calculateXirr(cashflows) {
+  const flows = cashflows
+    .filter((flow) => Number.isFinite(flow.amount) && flow.amount !== 0)
+    .map((flow) => ({ amount: flow.amount, date: dateAtUtc(flow.date) }))
+    .sort((a, b) => a.date - b.date);
+  if (flows.length < 2) return null;
+  if (!flows.some((flow) => flow.amount < 0) || !flows.some((flow) => flow.amount > 0)) return null;
+
+  const start = flows[0].date;
+  const npv = (rate) => flows.reduce((sum, flow) => {
+    const years = (flow.date - start) / (365 * 24 * 60 * 60 * 1000);
+    return sum + flow.amount / (1 + rate) ** years;
+  }, 0);
+
+  let low = -0.9999;
+  let high = 1;
+  let lowValue = npv(low);
+  let highValue = npv(high);
+  while (lowValue * highValue > 0 && high < 1_000_000) {
+    high = high * 2 + 1;
+    highValue = npv(high);
+  }
+  if (!Number.isFinite(lowValue) || !Number.isFinite(highValue) || lowValue * highValue > 0) return null;
+
+  for (let iteration = 0; iteration < 160; iteration += 1) {
+    const middle = (low + high) / 2;
+    const middleValue = npv(middle);
+    if (!Number.isFinite(middleValue)) return null;
+    if (Math.abs(middleValue) < 1e-8) return middle;
+    if (lowValue * middleValue <= 0) {
+      high = middle;
+      highValue = middleValue;
+    } else {
+      low = middle;
+      lowValue = middleValue;
+    }
+  }
+  return (low + high) / 2;
+}
+
+export function calculatePortfolio(monthly, transactions = []) {
+  const holdings = new Map();
+  const timeline = new Map();
+  const portfolioFlows = [];
+  let totalContributions = 0;
+  let totalWithdrawals = 0;
+  let realizedProfit = 0;
+
+  for (const row of monthly) {
+    const contributionEur = toEur(row.contribution, row.currency, row.inrPerEur);
+    const valueEur = toEur(row.value, row.currency, row.inrPerEur);
+    const holding = holdings.get(row.investment) ?? {
+      investment: row.investment,
+      country: row.country || "Unallocated",
+      contributionEur: 0,
+      realizedProfitEur: 0,
+      soldCostBasisEur: 0,
+      flows: [],
+      snapshots: [],
+    };
+    holding.contributionEur += contributionEur;
+    holding.flows.push({ date: `${row.month}-15`, amount: -contributionEur });
+    holding.snapshots.push({ month: row.month, valueEur, country: row.country || "Unallocated" });
+    holdings.set(row.investment, holding);
+    portfolioFlows.push({ date: `${row.month}-15`, amount: -contributionEur });
+    totalContributions += contributionEur;
+
+    const point = timeline.get(row.month) ?? { month: row.month, valueEur: 0, contributionsEur: 0 };
+    point.valueEur += valueEur;
+    point.contributionsEur += contributionEur;
+    timeline.set(row.month, point);
+  }
+
+  for (const transaction of transactions) {
+    const holding = holdings.get(transaction.investment);
+    const amountEur = toEur(transaction.amount, transaction.currency, transaction.inrPerEur);
+    if (transaction.type === "withdrawal") {
+      portfolioFlows.push({ date: transaction.date, amount: amountEur });
+      totalWithdrawals += amountEur;
+      if (holding) holding.flows.push({ date: transaction.date, amount: amountEur });
+      continue;
+    }
+
+    const costBasisEur = toEur(transaction.costBasis, transaction.currency, transaction.inrPerEur);
+    realizedProfit += amountEur - costBasisEur;
+    if (holding) {
+      holding.realizedProfitEur += amountEur - costBasisEur;
+      holding.soldCostBasisEur += costBasisEur;
+      holding.flows.push({ date: transaction.date, amount: amountEur });
+    }
+  }
+
+  const assets = [...holdings.values()].map((holding) => {
+    const latest = holding.snapshots.reduce((current, snapshot) => (
+      !current || snapshot.month > current.month ? snapshot : current
+    ), null);
+    const remainingCostBasis = holding.contributionEur - holding.soldCostBasisEur;
+    const unrealizedProfitEur = (latest?.valueEur ?? 0) - remainingCostBasis;
+    return {
+      investment: holding.investment,
+      valueEur: latest?.valueEur ?? 0,
+      country: latest?.country ?? "Unallocated",
+      contributionEur: holding.contributionEur,
+      remainingCostBasisEur: remainingCostBasis,
+      realizedProfitEur: holding.realizedProfitEur,
+      unrealizedProfitEur,
+      totalProfitEur: holding.realizedProfitEur + unrealizedProfitEur,
+      xirr: calculateXirr([
+        ...holding.flows,
+        ...(latest ? [{ date: monthEndDate(latest.month), amount: latest.valueEur }] : []),
+      ]),
+    };
+  });
+
+  const latestMonth = [...timeline.keys()].sort().at(-1);
+  const currentValueEur = assets.reduce((sum, asset) => sum + asset.valueEur, 0);
+  const unrealizedProfitEur = assets.reduce((sum, asset) => sum + asset.unrealizedProfitEur, 0);
+  const finalDate = latestMonth ? monthEndDate(latestMonth) : null;
+  const portfolioXirr = calculateXirr([
+    ...portfolioFlows,
+    ...(finalDate ? [{ date: finalDate, amount: currentValueEur }] : []),
+  ]);
+  const history = [...timeline.values()].sort((a, b) => a.month.localeCompare(b.month));
+  let cumulativeContributionsEur = 0;
+  for (const point of history) {
+    cumulativeContributionsEur += point.contributionsEur;
+    point.cumulativeContributionsEur = cumulativeContributionsEur;
+  }
+
+  return {
+    assets: assets.sort((a, b) => b.totalProfitEur - a.totalProfitEur),
+    history,
+    currentValueEur,
+    totalContributionsEur: totalContributions,
+    totalWithdrawalsEur: totalWithdrawals,
+    realizedProfitEur: realizedProfit,
+    unrealizedProfitEur,
+    totalProfitEur: realizedProfit + unrealizedProfitEur,
+    portfolioXirr,
+    latestMonth,
+  };
+}
