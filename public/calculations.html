@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f6f2" />
+    <meta name="description" content="How the Investment Tracker calculates portfolio values and returns." />
+    <link rel="icon" href="data:," />
+    <title>How values are calculated — Investment Tracker</title>
+    <style>
+      :root {
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #242a27;
+        background: #f5f6f2;
+        --green: #2f725f;
+        --line: #e6e9e3;
+        --muted: #78817b;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-width: 320px; }
+      .page { max-width: 900px; margin: 0 auto; padding: 0 24px 48px; }
+      header { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); }
+      .brand { color: #194f40; font: 700 11px ui-monospace, monospace; letter-spacing: .12em; text-decoration: none; }
+      .back { color: var(--green); font-size: 12px; font-weight: 600; text-decoration: none; }
+      .eyebrow { margin: 43px 0 11px; color: var(--green); font: 500 9px ui-monospace, monospace; letter-spacing: .12em; }
+      h1 { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.06; letter-spacing: -.05em; }
+      .intro { max-width: 650px; margin: 14px 0 30px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+      section { margin: 13px 0; padding: 22px 24px; border: 1px solid var(--line); border-radius: 9px; background: white; }
+      h2 { margin: 0 0 10px; font-size: 16px; }
+      p, li { color: #626d65; font-size: 12px; line-height: 1.7; }
+      p:last-child { margin-bottom: 0; }
+      ul { margin: 8px 0 0; padding-left: 20px; }
+      li + li { margin-top: 6px; }
+      code { padding: 2px 5px; border-radius: 4px; background: #f2f4f0; color: #365447; font: 11px ui-monospace, monospace; }
+      .note { margin-top: 24px; color: #8a948d; font-size: 10px; }
+      @media (max-width: 560px) {
+        .page { padding: 0 18px 34px; }
+        section { padding: 18px; }
+        header { gap: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header>
+        <a class="brand" href="/">PORTFOLIO / PRIVATE TRACKER</a>
+        <a class="back" href="/">Back to portfolio</a>
+      </header>
+      <p class="eyebrow">CALCULATION NOTES</p>
+      <h1>How your portfolio numbers are calculated</h1>
+      <p class="intro">The dashboard summarizes the monthly contributions, current-value snapshots, exchange rates, and optional sale details in your workbook. Values are estimates for personal tracking, not investment or tax advice.</p>
+
+      <section>
+        <h2>Currency conversion and cash</h2>
+        <ul>
+          <li>EUR is the reporting currency. Each INR amount is converted using that sheet row’s exchange rate: <code>EUR = INR ÷ INR per EUR</code>.</li>
+          <li>A column named <code>Cash</code> is kept out of investment totals, charts, profit, XIRR, transactions, and country allocation. Its latest <code>Current_Value</code> balance is shown separately as a EUR cash balance.</li>
+          <li>INR investments appear in two table rows: the original INR invested/current values, then the EUR equivalents. Profit and return metrics are shown on the EUR row.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Portfolio value and invested amount</h2>
+        <ul>
+          <li><strong>Current investment value:</strong> the sum of each investment’s latest available <code>Current_Value</code> snapshot, converted to EUR. Cash is excluded.</li>
+          <li><strong>Total invested:</strong> the sum of monthly new contributions from <code>Summary_Invested</code>, converted row by row to EUR. It is not a cumulative workbook balance.</li>
+          <li>The history chart includes contribution months even when no matching current-value snapshot exists. Those months show no portfolio valuation.</li>
+          <li>The investment comparison chart draws one cumulative contribution line per investment type, in EUR, over the same timeline.</li>
+          <li>Investment detail history is newest-first. <strong>Cumulative invested</strong> is the running sum of that investment’s monthly contributions through the displayed month, in EUR.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Profit and absolute return</h2>
+        <ul>
+          <li><strong>Realised profit:</strong> sale proceeds minus the cost basis entered for the portion sold.</li>
+          <li><strong>Unrealised profit:</strong> latest value minus remaining cost basis; remaining cost basis is total contributions minus recorded sold cost basis.</li>
+          <li><strong>Total profit:</strong> realised profit plus unrealised profit.</li>
+          <li><strong>Absolute return:</strong> total profit divided by total contributions. It is a cumulative percentage, not an annualised return.</li>
+          <li>If a sale has no cost basis, profit values are unavailable because the gain cannot be determined. Sale proceeds still count as positive cash flows for XIRR.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>XIRR and the performance chart</h2>
+        <p>XIRR is the annualised money-weighted return that solves <code>Σ cash flow ÷ (1 + rate)<sup>years</sup> = 0</code>. Monthly contributions are treated as cash outflows dated on the 15th. Sale proceeds and withdrawals are inflows on their recorded dates. The portfolio’s value at the end of the latest valuation month is added as the final inflow.</p>
+        <p>The chart recalculates portfolio XIRR at each month-end using cash flows through that date and that month’s portfolio value. EUR value and cumulative contributions use the left axis; XIRR uses the percentage axis on the right. Months without a current-value snapshot have no XIRR point.</p>
+      </section>
+
+      <section>
+        <h2>Country allocation</h2>
+        <p>Country allocation uses invested contributions, distributed by estimated country weights for recognized indexes. INR-denominated holdings are attributed to India; S&amp;P 500 is attributed to the United States. MSCI benchmark weights are estimates and may not match the live holdings of a specific fund.</p>
+      </section>
+
+      <p class="note">Calculations do not account for taxes, fees, or detailed tax-lot accounting. XIRR can be unavailable when the available cash flows do not define a valid rate.</p>
+    </main>
+  </body>
+</html>

@@ -1,4 +1,4 @@
-import { calculatePortfolio, toEur } from "./analytics.js";
+import { calculateCountryAllocation, calculatePortfolio, toEur } from "./analytics.js";
 import "./style.css";
 
 const STORAGE_KEY = "personal-investment-tracker-v1";
@@ -14,6 +14,28 @@ let portfolio = { monthly: [], transactions: [] };
 let storageNotice = "";
 let sortBy = "profit";
 
+const isCashName = (name) => String(name ?? "").trim().replace(/\s+\((EUR|INR)\)$/i, "").toLowerCase() === "cash";
+
+function excludeCash(data) {
+  const cashRows = data.monthly.filter((row) => isCashName(row.investment));
+  const latestCashMonth = cashRows
+    .filter((row) => row.hasValue !== false && row.value != null)
+    .map((row) => row.month)
+    .sort()
+    .at(-1);
+  const cashBalanceEur = data.cashBalanceEur ?? (latestCashMonth
+    ? cashRows
+      .filter((row) => row.month === latestCashMonth && row.hasValue !== false && row.value != null)
+      .reduce((sum, row) => sum + toEur(row.value, row.currency, row.inrPerEur), 0)
+    : 0);
+  return {
+    ...data,
+    monthly: data.monthly.filter((row) => !isCashName(row.investment)),
+    transactions: data.transactions.filter((transaction) => !isCashName(transaction.investment)),
+    cashBalanceEur,
+  };
+}
+
 try {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
@@ -21,6 +43,7 @@ try {
     if (!Array.isArray(portfolio.monthly) || !Array.isArray(portfolio.transactions)) {
       throw new Error("Saved portfolio data has an unexpected format.");
     }
+    portfolio = excludeCash(portfolio);
   }
 } catch (error) {
   storageNotice = `Saved data could not be read: ${error.message}. Your browser data was not changed.`;
@@ -41,11 +64,17 @@ const money = (value, fractionDigits = 0) => new Intl.NumberFormat("en-IE", {
 const displayMoney = (value, fractionDigits = 0) => value == null ? "—" : money(value, fractionDigits);
 const percent = (value) => value == null ? "—" : `${(value * 100).toFixed(1)}%`;
 const signedClass = (value) => value == null ? "neutral" : value >= 0 ? "positive" : "negative";
+const moneyInr = (value) => new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 2,
+}).format(Number.isFinite(value) ? value : 0);
 
 function savePortfolio(next) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    portfolio = next;
+    const normalized = excludeCash(next);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    portfolio = normalized;
     storageNotice = "";
     render();
   } catch (error) {
@@ -59,19 +88,27 @@ function lineChart(history) {
   const width = 720;
   const height = 250;
   const left = 54;
-  const right = 18;
+  const right = 48;
   const top = 14;
   const bottom = 34;
   const values = history.flatMap((point) => [point.valueEur, point.cumulativeContributionsEur]).filter(Number.isFinite);
   const max = Math.max(...values, 1);
+  const xirrValues = history.map((point) => point.xirr).filter(Number.isFinite);
+  const minXirr = Math.min(0, ...xirrValues);
+  const maxXirr = Math.max(0, ...xirrValues);
+  const xirrPadding = Math.max((maxXirr - minXirr) * 0.08, 0.01);
+  const minXirrScale = minXirr - xirrPadding;
+  const maxXirrScale = maxXirr + xirrPadding;
   const x = (index) => left + (history.length === 1 ? 0 : index * (width - left - right) / (history.length - 1));
   const y = (value) => height - bottom - (value / max) * (height - top - bottom);
-  const lineSegments = (accessor, className) => {
+  const yXirr = (value) => height - bottom
+    - ((value - minXirrScale) / (maxXirrScale - minXirrScale)) * (height - top - bottom);
+  const lineSegments = (accessor, className, yScale = y) => {
     const segments = [];
     let segment = [];
     history.forEach((point, index) => {
       const value = accessor(point);
-      if (Number.isFinite(value)) segment.push(`${x(index)},${y(value)}`);
+      if (Number.isFinite(value)) segment.push(`${x(index)},${yScale(value)}`);
       else if (segment.length) {
         segments.push(`<polyline points="${segment.join(" ")}" class="chart-line ${className}"/>`);
         segment = [];
@@ -85,58 +122,302 @@ function lineChart(history) {
     const label = money(max * (1 - fraction));
     return `<line x1="${left}" x2="${width - right}" y1="${lineY}" y2="${lineY}" class="grid-line"/><text x="${left - 8}" y="${lineY + 4}" text-anchor="end" class="axis-label">${label}</text>`;
   }).join("");
+  const xirrAxis = [0, 0.5, 1].map((fraction) => {
+    const rate = maxXirrScale * (1 - fraction) + minXirrScale * fraction;
+    const lineY = top + fraction * (height - top - bottom);
+    return `<text x="${width - right + 7}" y="${lineY + 4}" class="axis-label axis-label-right">${percent(rate)}</text>`;
+  }).join("");
   const labelIndices = [...new Set([0, Math.floor((history.length - 1) / 2), history.length - 1])];
   const labels = labelIndices.map((index) => `<text x="${x(index)}" y="${height - 8}" text-anchor="middle" class="axis-label">${escapeHtml(history[index].month)}</text>`).join("");
   const dots = history.map((point, index) => Number.isFinite(point.valueEur)
     ? `<circle cx="${x(index)}" cy="${y(point.valueEur)}" r="3.5" class="chart-dot"><title>${escapeHtml(point.month)} · ${money(point.valueEur)}</title></circle>`
     : "").join("");
-  return `<svg class="line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Portfolio value compared with cumulative contributions">
-    ${grid}
+  const xirrDots = history.map((point, index) => Number.isFinite(point.xirr)
+    ? `<circle cx="${x(index)}" cy="${yXirr(point.xirr)}" r="3" class="chart-xirr-dot"><title>${escapeHtml(point.month)} · XIRR ${percent(point.xirr)}</title></circle>`
+    : "").join("");
+  return `<svg class="line-chart" id="portfolio-chart" viewBox="0 0 ${width} ${height}" role="slider" tabindex="0" aria-label="Portfolio chart with EUR values on the left axis and XIRR on the right axis. Use arrow keys to inspect months." aria-valuemin="0" aria-valuemax="${history.length - 1}" aria-valuenow="0">
+    ${grid}${xirrAxis}
     ${lineSegments((point) => point.cumulativeContributionsEur, "contributions-line")}
     ${lineSegments((point) => point.valueEur, "value-line")}
-    ${dots}${labels}
+    ${lineSegments((point) => point.xirr, "xirr-line", yXirr)}
+    ${dots}${xirrDots}${labels}
+    <g id="chart-crosshair" visibility="hidden" aria-hidden="true">
+      <line id="chart-vertical-line" class="chart-crosshair-line"/>
+      <line id="chart-horizontal-line" class="chart-crosshair-line chart-crosshair-horizontal"/>
+      <circle id="chart-crosshair-dot" r="5" class="chart-crosshair-dot"/>
+      <circle id="chart-crosshair-xirr-dot" r="4" class="chart-crosshair-xirr-dot" visibility="hidden"/>
+    </g>
+    <g id="chart-tooltip" visibility="hidden" aria-hidden="true">
+      <rect x="0" y="0" width="194" height="76" rx="6" class="chart-tooltip-bg"/>
+      <text id="chart-tooltip-month" x="10" y="14" class="chart-tooltip-month"></text>
+      <text id="chart-tooltip-value" x="10" y="31" class="chart-tooltip-value"></text>
+      <text id="chart-tooltip-invested" x="10" y="48" class="chart-tooltip-invested"></text>
+      <text id="chart-tooltip-xirr" x="10" y="65" class="chart-tooltip-xirr"></text>
+    </g>
   </svg>`;
 }
 
-function countryAllocation(assets) {
-  const groups = new Map();
-  for (const asset of assets) {
-    for (const { country, weight } of asset.countryWeights) {
-      groups.set(country, (groups.get(country) ?? 0) + asset.valueEur * weight / 100);
+function bindChartInteraction(history) {
+  const svg = document.querySelector("#portfolio-chart");
+  if (!svg || !history.length) return;
+  const left = 54;
+  const right = 48;
+  const top = 14;
+  const width = 720;
+  const height = 250;
+  const bottom = 34;
+  const values = history.flatMap((point) => [point.valueEur, point.cumulativeContributionsEur]).filter(Number.isFinite);
+  const max = Math.max(...values, 1);
+  const xirrValues = history.map((point) => point.xirr).filter(Number.isFinite);
+  const minXirr = Math.min(0, ...xirrValues);
+  const maxXirr = Math.max(0, ...xirrValues);
+  const xirrPadding = Math.max((maxXirr - minXirr) * 0.08, 0.01);
+  const minXirrScale = minXirr - xirrPadding;
+  const maxXirrScale = maxXirr + xirrPadding;
+  const x = (index) => left + (history.length === 1 ? 0 : index * (width - left - right) / (history.length - 1));
+  const y = (value) => height - bottom - (value / max) * (height - top - bottom);
+  const yXirr = (value) => height - bottom
+    - ((value - minXirrScale) / (maxXirrScale - minXirrScale)) * (height - top - bottom);
+  const crosshair = svg.querySelector("#chart-crosshair");
+  const vertical = svg.querySelector("#chart-vertical-line");
+  const horizontal = svg.querySelector("#chart-horizontal-line");
+  const dot = svg.querySelector("#chart-crosshair-dot");
+  const xirrDot = svg.querySelector("#chart-crosshair-xirr-dot");
+  const tooltip = svg.querySelector("#chart-tooltip");
+
+  const showPoint = (index) => {
+    const point = history[index];
+    const pointX = x(index);
+    const hasSnapshot = Number.isFinite(point.valueEur);
+    const pointY = y(hasSnapshot ? point.valueEur : point.cumulativeContributionsEur);
+    vertical.setAttribute("x1", pointX);
+    vertical.setAttribute("x2", pointX);
+    vertical.setAttribute("y1", top);
+    vertical.setAttribute("y2", height - bottom);
+    horizontal.setAttribute("x1", left);
+    horizontal.setAttribute("x2", width - right);
+    horizontal.setAttribute("y1", pointY);
+    horizontal.setAttribute("y2", pointY);
+    dot.setAttribute("cx", pointX);
+    dot.setAttribute("cy", pointY);
+    crosshair.setAttribute("visibility", "visible");
+    const tooltipX = pointX > width - 210 ? pointX - 204 : pointX + 9;
+    const tooltipY = Math.max(top + 3, Math.min(height - bottom - 80, pointY - 39));
+    tooltip.setAttribute("transform", `translate(${tooltipX},${tooltipY})`);
+    tooltip.setAttribute("visibility", "visible");
+    if (Number.isFinite(point.xirr)) {
+      xirrDot.setAttribute("cx", pointX);
+      xirrDot.setAttribute("cy", yXirr(point.xirr));
+      xirrDot.setAttribute("visibility", "visible");
+    } else {
+      xirrDot.setAttribute("visibility", "hidden");
     }
+    svg.querySelector("#chart-tooltip-month").textContent = point.month;
+    svg.querySelector("#chart-tooltip-value").textContent = `Portfolio value: ${hasSnapshot ? money(point.valueEur) : "No snapshot"}`;
+    svg.querySelector("#chart-tooltip-invested").textContent = `Invested to date: ${money(point.cumulativeContributionsEur)}`;
+    svg.querySelector("#chart-tooltip-xirr").textContent = `Portfolio XIRR: ${percent(point.xirr)}`;
+    svg.setAttribute("aria-valuenow", String(index));
+    svg.setAttribute("aria-valuetext", `${point.month}; portfolio value ${hasSnapshot ? money(point.valueEur) : "no snapshot"}; invested to date ${money(point.cumulativeContributionsEur)}; portfolio XIRR ${percent(point.xirr)}`);
+  };
+  const hidePoint = () => {
+    crosshair.setAttribute("visibility", "hidden");
+    tooltip.setAttribute("visibility", "hidden");
+  };
+  const updateFromPointer = (event) => {
+    const bounds = svg.getBoundingClientRect();
+    const pointerX = (event.clientX - bounds.left) / bounds.width * width;
+    const fraction = Math.max(0, Math.min(1, (pointerX - left) / (width - left - right)));
+    showPoint(Math.round(fraction * (history.length - 1)));
+  };
+  svg.addEventListener("pointermove", updateFromPointer);
+  svg.addEventListener("pointerdown", updateFromPointer);
+  svg.addEventListener("pointerleave", hidePoint);
+  svg.addEventListener("keydown", (event) => {
+    const current = Number(svg.getAttribute("aria-valuenow")) || 0;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const next = event.key === "Home" ? 0
+        : event.key === "End" ? history.length - 1
+          : Math.max(0, Math.min(history.length - 1, current + (event.key === "ArrowRight" ? 1 : -1)));
+      showPoint(next);
+    }
+  });
+}
+
+function getInvestmentContributionSeries(history, monthly) {
+  const contributionsByInvestment = new Map();
+  for (const row of monthly) {
+    if (isCashName(row.investment)) continue;
+    const contributionsByMonth = contributionsByInvestment.get(row.investment) ?? new Map();
+    contributionsByMonth.set(
+      row.month,
+      (contributionsByMonth.get(row.month) ?? 0) + toEur(row.contribution, row.currency, row.inrPerEur),
+    );
+    contributionsByInvestment.set(row.investment, contributionsByMonth);
   }
-  const entries = [...groups.entries()].filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
-  const total = entries.reduce((sum, [, value]) => sum + value, 0);
-  if (!total) return '<div class="chart-empty">Country allocation appears after importing current values.</div>';
+  return [...contributionsByInvestment.entries()]
+    .sort(([first], [second]) => first.localeCompare(second))
+    .map(([investment, contributionsByMonth]) => {
+      let cumulative = 0;
+      const values = history.map((point) => {
+        cumulative += contributionsByMonth.get(point.month) ?? 0;
+        return cumulative;
+      });
+      let colorHash = 0;
+      for (const character of investment) {
+        colorHash = (colorHash * 31 + character.charCodeAt(0)) >>> 0;
+      }
+      return { investment, values, color: `hsl(${colorHash % 360} 44% 42%)` };
+    });
+}
+
+function investmentContributionChart(history, series) {
+  if (!history.length || !series.length) return "";
+  const width = 720;
+  const height = 250;
+  const left = 54;
+  const right = 18;
+  const top = 14;
+  const bottom = 34;
+  const max = Math.max(...series.flatMap(({ values }) => values), 1);
+  const x = (index) => left + (history.length === 1 ? 0 : index * (width - left - right) / (history.length - 1));
+  const y = (value) => height - bottom - (value / max) * (height - top - bottom);
+  const grid = [0, 0.5, 1].map((fraction) => {
+    const lineY = top + fraction * (height - top - bottom);
+    return `<line x1="${left}" x2="${width - right}" y1="${lineY}" y2="${lineY}" class="grid-line"/><text x="${left - 8}" y="${lineY + 4}" text-anchor="end" class="axis-label">${money(max * (1 - fraction))}</text>`;
+  }).join("");
+  const labelIndices = [...new Set([0, Math.floor((history.length - 1) / 2), history.length - 1])];
+  const labels = labelIndices.map((index) => `<text x="${x(index)}" y="${height - 8}" text-anchor="middle" class="axis-label">${escapeHtml(history[index].month)}</text>`).join("");
+  const lines = series.map(({ investment, values, color }) => (
+    `<polyline points="${values.map((value, index) => `${x(index)},${y(value)}`).join(" ")}" class="investment-type-line" style="--series-color:${color}"><title>${escapeHtml(investment)} cumulative invested</title></polyline>`
+  )).join("");
+  const markers = series.map(({ color }, index) => (
+    `<circle data-investment-marker="${index}" r="4" class="investment-type-marker" style="--series-color:${color}" visibility="hidden"/>`
+  )).join("");
+  const legend = series.map(({ investment, values, color }, index) => (
+    `<div class="investment-type-legend-row"><span><i style="--series-color:${color}"></i>${escapeHtml(investment)}</span><strong data-investment-series-value="${index}">${money(values.at(-1))}</strong></div>`
+  )).join("");
+  return `<section class="panel investment-types-panel">
+    <div class="panel-heading"><div><p class="eyebrow">INVESTMENT COMPARISON</p><h2>Cumulative invested by investment type</h2></div><span class="period-pill">${history.length} MONTHS</span></div>
+    <p class="investment-chart-month" id="investment-chart-month">Cumulative invested through ${escapeHtml(history.at(-1).month)}</p>
+    <svg class="line-chart investment-types-chart" id="investment-types-chart" viewBox="0 0 ${width} ${height}" role="slider" tabindex="0" aria-label="Cumulative invested by investment type. Use arrow keys to inspect months." aria-valuemin="0" aria-valuemax="${history.length - 1}" aria-valuenow="${history.length - 1}">
+      ${grid}${lines}${labels}
+      <line id="investment-chart-crosshair" class="chart-crosshair-line" visibility="hidden"/>
+      ${markers}
+    </svg>
+    <div class="investment-type-legend">${legend}</div>
+  </section>`;
+}
+
+function bindInvestmentContributionChart(history, series) {
+  const svg = document.querySelector("#investment-types-chart");
+  if (!svg || !history.length || !series.length) return;
+  const left = 54;
+  const right = 18;
+  const top = 14;
+  const width = 720;
+  const height = 250;
+  const bottom = 34;
+  const max = Math.max(...series.flatMap(({ values }) => values), 1);
+  const x = (index) => left + (history.length === 1 ? 0 : index * (width - left - right) / (history.length - 1));
+  const y = (value) => height - bottom - (value / max) * (height - top - bottom);
+  const crosshair = svg.querySelector("#investment-chart-crosshair");
+  const markers = [...svg.querySelectorAll("[data-investment-marker]")];
+  const values = [...document.querySelectorAll("[data-investment-series-value]")];
+  const monthLabel = document.querySelector("#investment-chart-month");
+  const showPoint = (index) => {
+    const pointX = x(index);
+    crosshair.setAttribute("x1", pointX);
+    crosshair.setAttribute("x2", pointX);
+    crosshair.setAttribute("y1", top);
+    crosshair.setAttribute("y2", height - bottom);
+    crosshair.setAttribute("visibility", "visible");
+    series.forEach((item, seriesIndex) => {
+      markers[seriesIndex].setAttribute("cx", pointX);
+      markers[seriesIndex].setAttribute("cy", y(item.values[index]));
+      markers[seriesIndex].setAttribute("visibility", "visible");
+      values[seriesIndex].textContent = money(item.values[index]);
+    });
+    monthLabel.textContent = `Cumulative invested through ${history[index].month}`;
+    svg.setAttribute("aria-valuenow", String(index));
+    svg.setAttribute("aria-valuetext", `${history[index].month}; ${series.map((item) => `${item.investment} ${money(item.values[index])}`).join("; ")}`);
+  };
+  const updateFromPointer = (event) => {
+    const bounds = svg.getBoundingClientRect();
+    const pointerX = (event.clientX - bounds.left) / bounds.width * width;
+    const fraction = Math.max(0, Math.min(1, (pointerX - left) / (width - left - right)));
+    showPoint(Math.round(fraction * (history.length - 1)));
+  };
+  svg.addEventListener("pointermove", updateFromPointer);
+  svg.addEventListener("pointerdown", updateFromPointer);
+  svg.addEventListener("pointerleave", () => {
+    crosshair.setAttribute("visibility", "hidden");
+    markers.forEach((marker) => marker.setAttribute("visibility", "hidden"));
+  });
+  svg.addEventListener("keydown", (event) => {
+    const current = Number(svg.getAttribute("aria-valuenow")) || 0;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const next = event.key === "Home" ? 0
+        : event.key === "End" ? history.length - 1
+          : Math.max(0, Math.min(history.length - 1, current + (event.key === "ArrowRight" ? 1 : -1)));
+      showPoint(next);
+    }
+  });
+  showPoint(history.length - 1);
+}
+
+function countryAllocation(assets) {
+  const entries = calculateCountryAllocation(assets);
+  const total = entries.reduce((sum, { amountEur }) => sum + amountEur, 0);
+  if (!total) return '<div class="chart-empty">Country allocation appears after importing investments.</div>';
   let offset = 0;
-  const segments = entries.map(([country, value], index) => {
-    const share = value / total;
+  const segments = entries.map(({ country, amountEur }, index) => {
+    const share = amountEur / total;
     const color = COLORS[index % COLORS.length];
     const segment = `<circle class="donut-segment" cx="70" cy="70" r="52" fill="none" stroke="${color}" stroke-width="16" stroke-dasharray="${share * 326.73} ${326.73 - share * 326.73}" stroke-dashoffset="${-offset}"><title>${escapeHtml(country)} · ${percent(share)}</title></circle>`;
     offset += share * 326.73;
     return segment;
   }).join("");
-  const legend = entries.map(([country, value], index) => `<div class="legend-row"><span class="legend-name"><i style="--swatch:${COLORS[index % COLORS.length]}"></i>${escapeHtml(country)}</span><strong>${percent(value / total)}</strong></div>`).join("");
-  return `<div class="allocation"><svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Current portfolio allocation by country">${segments}<text x="70" y="67" text-anchor="middle" class="donut-value">${money(total)}</text><text x="70" y="84" text-anchor="middle" class="donut-label">TOTAL VALUE</text></svg><div class="legend">${legend}</div></div>`;
+  const legend = entries.map(({ country, amountEur }, index) => `<div class="legend-row"><span class="legend-name"><i style="--swatch:${COLORS[index % COLORS.length]}"></i>${escapeHtml(country)}</span><strong>${percent(amountEur / total)}</strong></div>`).join("");
+  return `<div class="allocation"><svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Portfolio allocation by invested value across countries">${segments}<text x="70" y="67" text-anchor="middle" class="donut-value">${money(total)}</text><text x="70" y="84" text-anchor="middle" class="donut-label">TOTAL INVESTED</text></svg><div class="legend">${legend}</div></div>`;
 }
 
 function assetRows(assets) {
   if (!assets.length) return '<tr><td colspan="7" class="table-empty">Import a workbook to see your investments.</td></tr>';
-  return assets.map((asset, index) => `<tr>
-    <td><span class="rank">${String(index + 1).padStart(2, "0")}</span><button class="asset-link" data-investment="${escapeHtml(asset.investment)}">${escapeHtml(asset.investment)}</button><span class="asset-country">${escapeHtml(asset.country)}</span></td>
-    <td>${money(asset.contributionEur)}</td>
-    <td>${money(asset.valueEur)}</td>
-    <td class="${signedClass(asset.totalProfitEur)}">${displayMoney(asset.totalProfitEur)}</td>
-    <td class="${signedClass(asset.absoluteReturnPct)}">${percent(asset.absoluteReturnPct)}</td>
-    <td class="${signedClass(asset.xirr ?? 0)}">${percent(asset.xirr)}</td>
-    <td class="${signedClass(asset.realizedProfitEur)}">${displayMoney(asset.realizedProfitEur)}</td>
-  </tr>`).join("");
+  return assets.map((asset, index) => {
+    const investmentName = escapeHtml(asset.investment);
+    const country = escapeHtml(asset.country);
+    const rank = String(index + 1).padStart(2, "0");
+    const eurRow = `<tr>
+      <td><span class="rank">${asset.originalCurrency === "INR" ? "&nbsp;" : rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details in EUR">${investmentName}</button><span class="asset-country">${asset.originalCurrency === "INR" ? `EUR equivalent · ${country}` : country}</span></td>
+      <td>${money(asset.contributionEur)}</td>
+      <td>${money(asset.valueEur)}</td>
+      <td class="${signedClass(asset.totalProfitEur)}">${displayMoney(asset.totalProfitEur)}</td>
+      <td class="${signedClass(asset.absoluteReturnPct)}">${percent(asset.absoluteReturnPct)}</td>
+      <td class="${signedClass(asset.xirr ?? 0)}">${percent(asset.xirr)}</td>
+      <td class="${signedClass(asset.realizedProfitEur)}">${displayMoney(asset.realizedProfitEur)}</td>
+    </tr>`;
+    if (asset.originalCurrency !== "INR") return eurRow;
+    return `<tr>
+      <td><span class="rank">${rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details in INR">${investmentName}</button><span class="asset-country">INR amounts · ${country}</span></td>
+      <td>${moneyInr(asset.originalContribution)}</td>
+      <td>${moneyInr(asset.originalValue)}</td>
+      <td colspan="4" class="currency-row-note">Returns shown in EUR row</td>
+    </tr>${eurRow}`;
+  }).join("");
 }
 
 function showInvestmentDetails(asset) {
   const monthlyRows = portfolio.monthly
     .filter((row) => row.investment === asset.investment)
     .sort((a, b) => a.month.localeCompare(b.month));
+  const cumulativeInvestedByMonth = new Map();
+  let cumulativeInvested = 0;
+  for (const row of monthlyRows) {
+    cumulativeInvested += toEur(row.contribution, row.currency, row.inrPerEur);
+    cumulativeInvestedByMonth.set(row.month, cumulativeInvested);
+  }
   const transactions = portfolio.transactions
     .filter((transaction) => transaction.investment === asset.investment)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -153,12 +434,12 @@ function showInvestmentDetails(asset) {
     }
     byMonth.set(month, item);
   }
-  const historyRows = monthlyRows.map((row) => {
+  const historyRows = [...monthlyRows].reverse().map((row) => {
     const sale = byMonth.get(row.month);
-    return `<tr><td>${escapeHtml(row.month)}</td><td>${money(toEur(row.contribution, row.currency, row.inrPerEur))}</td><td>${sale ? money(sale.proceeds) : "—"}</td><td>${sale ? money(sale.withdrawn) : "—"}</td><td>${sale?.hasUnknownBasis ? "—" : sale ? money(sale.costBasis) : "—"}</td><td>${row.hasValue === false || row.value == null ? "—" : money(toEur(row.value, row.currency, row.inrPerEur))}</td></tr>`;
+    return `<tr><td>${escapeHtml(row.month)}</td><td>${money(toEur(row.contribution, row.currency, row.inrPerEur))}</td><td>${money(cumulativeInvestedByMonth.get(row.month))}</td><td>${sale ? money(sale.proceeds) : "—"}</td><td>${sale ? money(sale.withdrawn) : "—"}</td><td>${sale?.hasUnknownBasis ? "—" : sale ? money(sale.costBasis) : "—"}</td><td>${row.hasValue === false || row.value == null ? "—" : money(toEur(row.value, row.currency, row.inrPerEur))}</td></tr>`;
   }).join("");
   const countryRows = asset.countryWeights.map(({ country, weight }) => {
-    const amount = asset.valueEur * weight / 100;
+    const amount = asset.contributionEur * weight / 100;
     return `<tr><td>${escapeHtml(country)}</td><td>${weight.toFixed(2)}%</td><td>${money(amount, 2)}</td></tr>`;
   }).join("");
   const dialog = document.querySelector("#investment-dialog");
@@ -166,8 +447,8 @@ function showInvestmentDetails(asset) {
     ? `<a href="${escapeHtml(asset.countryReferenceUrl)}" target="_blank" rel="noreferrer">${escapeHtml(asset.countryReference)}</a>`
     : escapeHtml(asset.countryReference ?? "");
   dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">INVESTMENT DETAILS</p><h2>${escapeHtml(asset.investment)}</h2><p class="detail-subtitle">Invested ${money(asset.contributionEur)} · Current value ${money(asset.valueEur)} · Absolute return ${percent(asset.absoluteReturnPct)} · XIRR ${percent(asset.xirr)}</p></div><button class="dialog-close" aria-label="Close details">×</button></div>
-    ${asset.countryWeights.length > 1 || asset.countryWeights[0]?.country !== "Unallocated" ? `<section class="detail-section"><h3>Estimated country exposure</h3><div class="detail-table-wrap"><table><thead><tr><th>COUNTRY / REGION</th><th>INDEX WEIGHT</th><th>YOUR EXPOSURE</th></tr></thead><tbody>${countryRows}</tbody></table></div><p class="detail-note">${source ? `Reference: ${source}. ` : ""}Benchmark index weights are indicative, not a live breakdown of this specific fund. “Other” groups countries not listed individually.</p></section>` : ""}
-    <section class="detail-section"><h3>Monthly history & transactions</h3><div class="detail-table-wrap"><table><thead><tr><th>MONTH</th><th>INVESTED</th><th>SALE PROCEEDS</th><th>WITHDRAWN</th><th>COST BASIS</th><th>CURRENT VALUE</th></tr></thead><tbody>${historyRows || '<tr><td colspan="6">No monthly history available.</td></tr>'}</tbody></table></div></section>`;
+    ${asset.countryWeights.length > 1 || asset.countryWeights[0]?.country !== "Unallocated" ? `<section class="detail-section"><h3>Estimated country allocation of invested value</h3><div class="detail-table-wrap"><table><thead><tr><th>COUNTRY / REGION</th><th>INDEX WEIGHT</th><th>INVESTED AMOUNT</th></tr></thead><tbody>${countryRows}</tbody></table></div><p class="detail-note">${source ? `Reference: ${source}. ` : ""}Benchmark index weights are indicative, not a live breakdown of this specific fund. “Other” groups countries not listed individually.</p></section>` : ""}
+    <section class="detail-section"><h3>Monthly history & transactions</h3><div class="detail-table-wrap"><table><thead><tr><th>MONTH</th><th>INVESTED</th><th>CUMULATIVE INVESTED</th><th>SALE PROCEEDS</th><th>WITHDRAWN</th><th>COST BASIS</th><th>CURRENT VALUE</th></tr></thead><tbody>${historyRows || '<tr><td colspan="7">No monthly history available.</td></tr>'}</tbody></table></div></section>`;
   dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
   dialog.onclick = (event) => {
     if (event.target === dialog) dialog.close();
@@ -177,7 +458,9 @@ function showInvestmentDetails(asset) {
 
 function render() {
   const metrics = calculatePortfolio(portfolio.monthly, portfolio.transactions);
-  const hasData = portfolio.monthly.length > 0;
+  const investmentSeries = getInvestmentContributionSeries(metrics.history, portfolio.monthly);
+  const hasInvestments = portfolio.monthly.length > 0;
+  const hasData = hasInvestments || portfolio.cashBalanceEur != null;
   const rankedAssets = [...metrics.assets].sort((a, b) => {
     if (sortBy === "xirr") {
       if (a.xirr == null) return b.xirr == null ? 0 : 1;
@@ -201,7 +484,7 @@ function render() {
       ${storageNotice ? `<div class="notice notice-error">${escapeHtml(storageNotice)}</div>` : ""}
       <main>
         <section class="intro">
-          <div><p class="eyebrow">PERSONAL WEALTH OVERVIEW <span class="eyebrow-dot"></span> ${hasData ? `UPDATED THROUGH ${escapeHtml(metrics.latestMonth)}` : "READY WHEN YOU ARE"}</p>
+          <div><p class="eyebrow">PERSONAL WEALTH OVERVIEW <span class="eyebrow-dot"></span> ${hasInvestments ? `UPDATED THROUGH ${escapeHtml(metrics.latestMonth)}` : hasData ? "CASH BALANCE AVAILABLE" : "READY WHEN YOU ARE"}</p>
             <h1>Your money,<br /><span>in perspective.</span></h1>
             <p class="intro-copy">A clear view of your investments across currencies, over time.</p>
           </div>
@@ -214,32 +497,38 @@ function render() {
         </section>` : ""}
 
         <section class="metric-grid" aria-label="Portfolio summary">
-          <article class="metric-card metric-primary"><div class="metric-label">CURRENT PORTFOLIO VALUE <span class="metric-icon">◷</span></div><div class="metric-value">${money(metrics.currentValueEur)}</div><div class="metric-foot">Latest snapshot · EUR</div></article>
+          <article class="metric-card metric-primary"><div class="metric-label">CURRENT INVESTMENT VALUE <span class="metric-icon">◷</span></div><div class="metric-value">${money(metrics.currentValueEur)}</div><div class="metric-foot">Excludes cash · latest snapshot · EUR</div></article>
+          <article class="metric-card"><div class="metric-label">CASH BALANCE</div><div class="metric-value">${money(portfolio.cashBalanceEur ?? 0)}</div><div class="metric-foot">Latest Current_Value snapshot · EUR</div></article>
+          <article class="metric-card"><div class="metric-label">TOTAL INVESTED</div><div class="metric-value">${money(metrics.totalContributionsEur)}</div><div class="metric-foot">Sum of monthly contributions · EUR</div></article>
           <article class="metric-card"><div class="metric-label">UNREALISED PROFIT</div><div class="metric-value ${signedClass(metrics.unrealizedProfitEur)}">${displayMoney(metrics.unrealizedProfitEur)}</div><div class="metric-foot">${metrics.unrealizedProfitEur == null ? "Add sale cost basis to calculate profit" : "On current holdings"}</div></article>
           <article class="metric-card"><div class="metric-label">REALISED PROFIT</div><div class="metric-value ${signedClass(metrics.realizedProfitEur)}">${displayMoney(metrics.realizedProfitEur)}</div><div class="metric-foot">${metrics.realizedProfitEur == null ? "Add sale cost basis to calculate profit" : "Recorded sales · cost basis provided"}</div></article>
           <article class="metric-card"><div class="metric-label">PORTFOLIO XIRR</div><div class="metric-value">${percent(metrics.portfolioXirr)}</div><div class="metric-foot">Annualised · contributions dated mid-month</div></article>
         </section>
 
         <section class="chart-grid">
-          <article class="panel performance-panel"><div class="panel-heading"><div><p class="eyebrow">GROWTH OVER TIME</p><h2>Value & contributions</h2></div><span class="period-pill">${metrics.history.length ? `${metrics.history.length} MONTHS` : "MONTHLY VIEW"}</span></div>
+          <article class="panel performance-panel"><div class="panel-heading"><div><p class="eyebrow">GROWTH OVER TIME</p><h2>Value, contributions & XIRR</h2></div><span class="period-pill">${metrics.history.length ? `${metrics.history.length} MONTHS` : "MONTHLY VIEW"}</span></div>
             ${lineChart(metrics.history)}
-            <div class="chart-legend"><span><i class="legend-value"></i> Portfolio value</span><span><i class="legend-contributions"></i> Cumulative contributions</span></div>
+            <div class="chart-legend"><span><i class="legend-value"></i> Portfolio value</span><span><i class="legend-contributions"></i> Cumulative contributions</span><span><i class="legend-xirr"></i> Portfolio XIRR</span></div>
           </article>
-          <article class="panel allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Country allocation</h2></div><span class="subtle-label">BY CURRENT VALUE</span></div>${countryAllocation(metrics.assets)}</article>
+          <article class="panel allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Country allocation</h2></div><span class="subtle-label">BY INVESTED VALUE</span></div>${countryAllocation(metrics.assets)}</article>
         </section>
+
+        ${investmentContributionChart(metrics.history, investmentSeries)}
 
         <section class="panel investments-panel">
           <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Absolute return is total profit divided by total amount invested. Select an investment for history and country exposure.</p></div>
-            ${hasData ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>REALIZED + UNREALIZED</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
+            ${hasInvestments ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>REALIZED + UNREALIZED</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
           <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th><th>INVESTED</th><th>CURRENT VALUE</th><th>TOTAL PROFIT</th><th>ABS. RETURN</th><th>XIRR</th><th>REALISED</th></tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
         </section>
 
-        <footer class="footer"><div><span class="footer-logo">P</span><span>Built for a more considered view of your wealth.</span></div><div class="footer-actions">${hasData ? '<button class="text-button danger-button" id="clear-button">Clear local portfolio</button>' : ""}<span>EUR reporting · Local storage only</span></div></footer>
+        <footer class="footer"><div><span class="footer-logo">P</span><span>Built for a more considered view of your wealth.</span></div><div class="footer-actions">${hasData ? '<button class="text-button danger-button" id="clear-button">Clear local portfolio</button>' : ""}<a class="text-button" href="/calculations.html">How values are calculated</a><span>EUR reporting · Local storage only</span></div></footer>
         <p class="disclaimer">For personal tracking and informational purposes only. This app does not provide investment or tax advice.</p>
       </main>
     </div>`;
   app.insertAdjacentHTML("beforeend", '<dialog class="detail-dialog" id="investment-dialog"></dialog>');
+  bindChartInteraction(metrics.history);
+  bindInvestmentContributionChart(metrics.history, investmentSeries);
   document.querySelectorAll(".asset-link").forEach((button) => {
     button.addEventListener("click", () => {
       const asset = metrics.assets.find((entry) => entry.investment === button.dataset.investment);

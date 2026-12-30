@@ -232,7 +232,7 @@ function readWideSheet(sheet, sheetName, { optional = false } = {}) {
   const headers = rows[0] ?? [];
   const investments = [];
   const seen = new Set();
-  for (const [currency, start, end] of [["EUR", 1, 14], ["INR", 14, 28]]) {
+  for (const [currency, start, end] of [["EUR", 1, 11], ["INR", 11, 28]]) {
     for (let column = start; column < end; column += 1) {
       const name = text(headers[column]);
       if (!name) continue;
@@ -243,7 +243,7 @@ function readWideSheet(sheet, sheetName, { optional = false } = {}) {
     }
   }
   if (!investments.length) {
-    throw new Error(`${sheetName} needs investment names in columns B:N (EUR) or O:AB (INR).`);
+    throw new Error(`${sheetName} needs investment names in columns B:K (EUR) or L:AB (INR).`);
   }
 
   const months = new Map();
@@ -290,6 +290,10 @@ function checkMatchingInvestments(expected, actual, sheetName) {
 function eurAmount(amount, currency, inrPerEur) {
   if (amount === 0) return 0;
   return currency === "INR" ? amount / inrPerEur : amount;
+}
+
+function isCashInvestment(investment) {
+  return investment.name.toLocaleLowerCase() === "cash";
 }
 
 function countryExposure(investment) {
@@ -386,9 +390,20 @@ function parseWideWorkbook(workbook) {
 
   const monthly = [];
   const contributionUnitsByInvestment = new Map();
+  const cashInvestments = current.investments.filter(isCashInvestment);
+  const latestCashMonth = [...current.months.keys()].sort().at(-1);
+  const cashRow = latestCashMonth ? current.months.get(latestCashMonth) : null;
+  const cashBalanceEur = cashRow
+    ? cashInvestments.reduce((sum, investment) => sum + eurAmount(
+      cashRow.values.get(investment.key) ?? 0,
+      investment.currency,
+      cashRow.inrPerEur,
+    ), 0)
+    : 0;
   for (const [month, currentRow] of current.months) {
     const investedRow = invested.months.get(month);
     for (const investment of invested.investments) {
+      if (isCashInvestment(investment)) continue;
       const contributionAmount = investedRow?.values.get(investment.key) ?? 0;
       const contributionEur = investedRow
         ? eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur)
@@ -403,11 +418,14 @@ function parseWideWorkbook(workbook) {
         month,
         investment: name,
         contribution: contributionEur,
+        originalCurrency: investment.currency,
+        originalContribution: contributionAmount,
         value: eurAmount(
           currentRow.values.get(investment.key),
           investment.currency,
           currentRow.inrPerEur,
         ),
+        originalValue: currentRow.values.get(investment.key),
         currency: "EUR",
         inrPerEur: 1,
         country: countryWeights.length === 1 ? countryWeights[0].country : "Multiple countries",
@@ -424,6 +442,7 @@ function parseWideWorkbook(workbook) {
   for (const [month, investedRow] of invested.months) {
     if (current.months.has(month)) continue;
     for (const investment of invested.investments) {
+      if (isCashInvestment(investment)) continue;
       const contributionAmount = investedRow.values.get(investment.key);
       const { weights: countryWeights, reference: countryReference, url: countryReferenceUrl } = countryExposure(investment);
       const name = displayName(investment);
@@ -431,7 +450,10 @@ function parseWideWorkbook(workbook) {
         month,
         investment: name,
         contribution: eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur),
+        originalCurrency: investment.currency,
+        originalContribution: contributionAmount,
         value: null,
+        originalValue: null,
         hasValue: false,
         currency: "EUR",
         inrPerEur: 1,
@@ -453,6 +475,7 @@ function parseWideWorkbook(workbook) {
     for (const [month, row] of withdrawals.months) {
       const monthEnd = endOfMonth(month);
       for (const investment of withdrawals.investments) {
+        if (isCashInvestment(investment)) continue;
         const amount = row.values.get(investment.key);
         const costBasisRow = saleCostBasis?.months.get(month);
         const costBasis = costBasisRow?.values.get(investment.key);
@@ -487,6 +510,7 @@ function parseWideWorkbook(workbook) {
   if (saleCostBasis) {
     for (const [month, row] of saleCostBasis.months) {
       for (const investment of saleCostBasis.investments) {
+        if (isCashInvestment(investment)) continue;
         if (row.values.get(investment.key) > 0
           && (withdrawals?.months.get(month)?.values.get(investment.key) ?? 0) === 0) {
           throw new Error(`Sale_Cost_Basis has a cost basis for ${investment.name} in ${month}, but withdrawls has no sale proceeds.`);
@@ -501,7 +525,7 @@ function parseWideWorkbook(workbook) {
     }
   }
 
-  return { monthly, transactions };
+  return { monthly, transactions, cashBalanceEur };
 }
 
 export function parseWorkbook(buffer) {
@@ -516,8 +540,8 @@ export function downloadTemplate() {
   const workbook = XLSX.utils.book_new();
   const investmentHeaders = [
     "Month",
-    ...Array.from({ length: 13 }, (_, index) => `EUR Investment ${index + 1}`),
-    ...Array.from({ length: 14 }, (_, index) => `INR Investment ${index + 1}`),
+    ...Array.from({ length: 10 }, (_, index) => `EUR Investment ${index + 1}`),
+    ...Array.from({ length: 17 }, (_, index) => `INR Investment ${index + 1}`),
     "Monthly Sum",
     "",
     "EUR to INR",
@@ -526,12 +550,15 @@ export function downloadTemplate() {
     "Local Investment Tracker — workbook template",
     "Required sheets: Summary_Invested and Current_Value. Optional sheets: withdrawls and Sale_Cost_Basis.",
     "Replace the example investment names in row 1 with the same names in the same columns on every sheet.",
-    "Column A is the month. Columns B:N are EUR amounts; columns O:AB are INR amounts. Column AE is INR per EUR.",
+    "Column A is the month. Columns B:K are EUR amounts; columns L:AB are INR amounts. Column AE is INR per EUR (1 EUR equals this many INR).",
+    "INR values are divided by the row's AE exchange rate to convert them to EUR.",
+    "A column named Cash is excluded from investment performance calculations and shown separately using the latest Current_Value balance.",
+    "INR investments are shown in the dashboard table as both their original INR amounts and EUR equivalents.",
     "Summary_Invested contains new contributions for the month, not cumulative totals. Current_Value contains that month's holding values.",
     "In withdrawls, enter the full sale proceeds for each investment in the month it was sold.",
     "In Sale_Cost_Basis, enter the original cost of the part sold, in the same currency as that investment's column.",
     "You may omit withdrawls and Sale_Cost_Basis. Without Sale_Cost_Basis, realised and unrealised profit are unavailable for investments with sales.",
-    "Column AC (monthly sum) and AD are ignored. Country will appear as Unallocated because these sheets do not include country data.",
+    "Column AC (monthly sum) and AD are ignored. Country estimates use INR currency and recognized index investment names; other EUR investments are Unallocated.",
     "Importing a workbook replaces the portfolio currently saved in this browser.",
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(instructionRows.map((text) => [text])), "Read Me");

@@ -1,10 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculatePortfolio, calculateXirr, toEur } from "../src/analytics.js";
+import { calculateCountryAllocation, calculatePortfolio, calculateXirr, toEur } from "../src/analytics.js";
 
 test("converts INR to the EUR reporting currency using INR per EUR", () => {
   assert.equal(toEur(900, "INR", 90), 10);
   assert.equal(toEur(10, "EUR", 1), 10);
+});
+
+test("allocates countries by invested value rather than current value", () => {
+  assert.deepEqual(calculateCountryAllocation([
+    {
+      contributionEur: 100,
+      valueEur: 250,
+      countryWeights: [
+        { country: "United States", weight: 60 },
+        { country: "Japan", weight: 40 },
+      ],
+    },
+    {
+      contributionEur: 50,
+      valueEur: 10,
+      countryWeights: [{ country: "United States", weight: 100 }],
+    },
+  ]), [
+    { country: "United States", amountEur: 110 },
+    { country: "Japan", amountEur: 40 },
+  ]);
 });
 
 test("calculates an annualised return for irregular cash flows", () => {
@@ -65,4 +86,54 @@ test("uses all invested months in the chart and computes absolute return", () =>
   assert.equal(result.totalContributionsEur, 100);
   assert.equal(result.assets[0].absoluteReturnPct, 0.2);
   assert.ok(result.portfolioXirr > 0.18 && result.portfolioXirr < 0.2);
+  assert.equal(result.history[1].xirr, null);
+  assert.equal(result.history[2].xirr, result.portfolioXirr);
+});
+
+test("tracks monthly portfolio XIRR and retains original INR amounts", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "India ETF",
+      contribution: 100,
+      value: 110,
+      originalCurrency: "INR",
+      originalContribution: 9000,
+      originalValue: 9900,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+    {
+      month: "2025-02",
+      investment: "India ETF",
+      contribution: 50,
+      value: 175,
+      originalCurrency: "INR",
+      originalContribution: 4500,
+      originalValue: 15750,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+  ]);
+  const firstMonthXirr = calculateXirr([
+    { date: "2025-01-15", amount: -100 },
+    { date: "2025-01-31", amount: 110 },
+  ]);
+  assert.equal(result.history[0].xirr, firstMonthXirr);
+  assert.equal(result.history[1].xirr, result.portfolioXirr);
+  assert.equal(result.assets[0].originalCurrency, "INR");
+  assert.equal(result.assets[0].originalContribution, 13500);
+  assert.equal(result.assets[0].originalValue, 15750);
+});
+
+test("does not include contributions after the latest valuation in XIRR", () => {
+  const result = calculatePortfolio([
+    { month: "2025-01", investment: "Index fund", contribution: 100, value: 110, currency: "EUR", inrPerEur: 1 },
+    { month: "2025-02", investment: "Index fund", contribution: 50, value: null, hasValue: false, currency: "EUR", inrPerEur: 1 },
+  ]);
+  assert.equal(result.totalContributionsEur, 150);
+  assert.equal(result.history[1].xirr, null);
+  assert.equal(result.portfolioXirr, result.history[0].xirr);
 });

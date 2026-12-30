@@ -52,7 +52,7 @@ h1 span { color: var(--green); }
 .welcome-actions { display: flex; flex-direction: column; align-items: center; gap: 9px; }
 .text-button { padding: 2px 0; border: 0; background: none; color: var(--green); font-size: 10px; font-weight: 600; cursor: pointer; }
 .text-button:hover { color: #184b3d; text-decoration: underline; }
-.metric-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 13px; margin-bottom: 16px; }
+.metric-grid { display: grid; grid-template-columns: repeat(6,1fr); gap: 13px; margin-bottom: 16px; }
 .metric-card { min-height: 124px; padding: 17px 19px; border: 1px solid #e8ebe6; border-radius: 9px; background: var(--card); }
 .metric-primary { background: #1d5948; border-color: #1d5948; color: white; }
 .metric-label { min-height: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 8px; }
@@ -76,16 +76,41 @@ h2 { font: 600 16px system-ui, sans-serif; letter-spacing: -.035em; margin: 0; }
 .line-chart { display: block; width: 100%; height: 220px; margin-top: 12px; overflow: visible; }
 .grid-line { stroke: #edf0ec; stroke-width: 1; }
 .axis-label { fill: #9aa29c; font: 9px ui-monospace, monospace; }
+.axis-label-right { fill: #bf6943; }
 .chart-line { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .value-line { stroke: #347962; }
 .contributions-line { stroke: #c5a268; stroke-width: 2; stroke-dasharray: 4 5; }
+.xirr-line { stroke: #d4774c; stroke-width: 2.2; }
 .chart-dot { fill: #fff; stroke: #347962; stroke-width: 2; }
-.chart-legend { display: flex; gap: 19px; padding: 2px 0 0 47px; font-size: 9px; color: #7c867f; }
+.chart-xirr-dot { fill: #fff; stroke: #d4774c; stroke-width: 2; }
+.line-chart { touch-action: pan-y; cursor: crosshair; }
+.chart-crosshair-line { stroke: #567d6d; stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-crosshair-horizontal { stroke: #8c9f92; stroke-dasharray: 2 4; }
+.chart-crosshair-dot { fill: #fff; stroke: #1d5948; stroke-width: 2.5; }
+.chart-crosshair-xirr-dot { fill: #fff; stroke: #d4774c; stroke-width: 2.5; }
+.chart-tooltip-bg { fill: #fff; stroke: #dfe6df; stroke-width: 1; filter: drop-shadow(0 3px 6px #24372d22); }
+.chart-tooltip-month { fill: #738077; font: 9px ui-monospace, monospace; }
+.chart-tooltip-value { fill: #244e3e; font: 600 10px system-ui, sans-serif; }
+.chart-tooltip-invested { fill: #7d8277; font: 9px system-ui, sans-serif; }
+.chart-tooltip-xirr { fill: #bf6943; font: 600 9px system-ui, sans-serif; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 8px 19px; padding: 2px 0 0 47px; font-size: 9px; color: #7c867f; }
 .chart-legend span { display: flex; align-items: center; gap: 6px; }
 .chart-legend i { width: 12px; height: 2px; display: inline-block; background: #347962; }
 .chart-legend .legend-contributions { background: #c5a268; height: 0; border-top: 2px dashed #c5a268; }
+.chart-legend .legend-xirr { background: #d4774c; }
 .chart-empty { height: 226px; display: grid; place-items: center; padding: 22px; color: #9ba49d; text-align: center; font-size: 11px; line-height: 1.6; }
 .allocation { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: center; min-height: 237px; padding-top: 9px; }
+.investment-types-panel { margin-bottom: 16px; padding: 21px 22px 18px; }
+.investment-types-chart { height: 230px; }
+.investment-type-line { fill: none; stroke: var(--series-color); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.investment-type-marker { fill: #fff; stroke: var(--series-color); stroke-width: 2; }
+.investment-chart-month { margin: 15px 0 -7px; color: #78817b; font-size: 10px; }
+.investment-type-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 18px; margin: 0 0 4px; }
+.investment-type-legend-row,.investment-type-legend-row span { display: flex; align-items: center; }
+.investment-type-legend-row { justify-content: space-between; gap: 10px; color: #566159; font-size: 10px; }
+.investment-type-legend-row span { min-width: 0; gap: 7px; }
+.investment-type-legend-row i { width: 10px; height: 3px; flex: 0 0 10px; background: var(--series-color); }
+.investment-type-legend-row strong { color: #34433a; font: 500 9px ui-monospace, monospace; white-space: nowrap; }
 .donut { width: 150px; height: 150px; transform: rotate(-90deg); }
 .donut-segment { transition: stroke-dasharray .25s ease; }
 .donut-value,.donut-label { transform: rotate(90deg); transform-origin: 70px 70px; }
@@ -119,6 +144,8 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .asset-link { padding: 0; border: 0; background: none; color: #354139; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 .asset-link:hover { color: var(--green); text-decoration: underline; }
 .asset-country { display: block; padding-left: 30px; padding-top: 4px; color: #98a199; font-size: 9px; }
+.currency-row-note { color: #98a199; font-size: 9px; font-style: italic; }
+.currency-row-note { color: #98a199; font-size: 9px; font-style: italic; }
 .table-empty { height: 72px; text-align: center; color: #98a199; }
 .footer { display: flex; justify-content: space-between; align-items: center; padding: 22px 0 13px; color: #849087; font-size: 9px; }
 .footer > div,.footer-actions { display: flex; align-items: center; gap: 10px; }
@@ -153,6 +180,9 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
   .allocation-panel { min-height: 270px; }
   .allocation { min-height: 200px; justify-content: center; }
 }
+@media (min-width: 901px) and (max-width: 1100px) {
+  .metric-grid { grid-template-columns: repeat(3,1fr); }
+}
 @media (max-width: 620px) {
   .shell { padding: 0 18px; }
   .topbar { height: 67px; }
@@ -176,6 +206,8 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
   .metric-foot { font-size: 8px; }
   .performance-panel,.allocation-panel { padding: 17px 13px 15px; }
   .line-chart { height: 192px; }
+  .investment-types-panel { padding: 17px 13px 15px; }
+  .investment-types-chart { height: 192px; }
   .chart-legend { padding-left: 27px; gap: 12px; font-size: 8px; }
   .allocation { grid-template-columns: 132px 1fr; gap: 4px; }
   .donut { width: 130px; height: 130px; }

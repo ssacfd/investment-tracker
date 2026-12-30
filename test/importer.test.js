@@ -18,7 +18,7 @@ function matrixSheet(investedRows, {
   const headers = Array(31).fill("");
   headers[0] = "Month";
   eur.forEach((name, index) => { headers[index + 1] = name; });
-  inr.forEach((name, index) => { headers[index + 14] = name; });
+  inr.forEach((name, index) => { headers[index + 11] = name; });
   headers[28] = "Monthly Sum";
   headers[30] = "EUR to INR";
   const rows = [headers];
@@ -26,7 +26,7 @@ function matrixSheet(investedRows, {
     const row = Array(31).fill("");
     row[0] = month;
     eurAmounts.forEach((amount, index) => { row[index + 1] = amount; });
-    inrAmounts.forEach((amount, index) => { row[index + 14] = amount; });
+    inrAmounts.forEach((amount, index) => { row[index + 11] = amount; });
     row[30] = rate;
     rows.push(row);
   }
@@ -127,6 +127,39 @@ test("imports the existing matrix workbook with only its two required sheets", (
   assert.deepEqual(data.transactions, []);
 });
 
+test("keeps Cash out of investment calculations and preserves INR display values", () => {
+  const workbook = XLSX.utils.book_new();
+  const options = { eur: ["Euro fund"], inr: ["India ETF", "Cash"] };
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-01", eurAmounts: [100], inrAmounts: [9000, 9000], rate: 90 },
+    { month: "2025-02", eurAmounts: [50], inrAmounts: [0, 45000], rate: 100 },
+  ], options), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-01", eurAmounts: [120], inrAmounts: [9900, 9000], rate: 90 },
+    { month: "2025-02", eurAmounts: [180], inrAmounts: [10800, 20000], rate: 100 },
+  ], options), "Current_Value");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-02", inrAmounts: [0, 5000], rate: 100 },
+  ], options), "withdrawls");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-02", inrAmounts: [0, 4000], rate: 100 },
+  ], options), "Sale_Cost_Basis");
+
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  const analysis = calculatePortfolio(data.monthly, data.transactions);
+  const india = analysis.assets.find((asset) => asset.investment === "India ETF");
+
+  assert.equal(data.cashBalanceEur, 200);
+  assert.equal(data.monthly.some((row) => row.investment === "Cash"), false);
+  assert.deepEqual(data.transactions, []);
+  assert.equal(india.originalCurrency, "INR");
+  assert.equal(india.originalContribution, 9000);
+  assert.equal(india.originalValue, 10800);
+  assert.equal(analysis.totalContributionsEur, 250);
+  assert.equal(analysis.currentValueEur, 288);
+  assert.equal(analysis.realizedProfitEur, 0);
+});
+
 test("retains invested-only months as contribution events without a current value", () => {
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, matrixSheet([
@@ -180,6 +213,35 @@ test("reads period decimals using a dot", () => {
   const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
   assert.equal(data.monthly.find((item) => item.investment === "Euro fund").contribution, 125.75);
   assert.ok(Math.abs(data.monthly.find((item) => item.investment === "India ETF").contribution - 905.5 / 90.5) < 1e-10);
+});
+
+test("uses B:K for EUR and L:AB for INR with each sheet's INR-per-EUR rate", () => {
+  const workbook = XLSX.utils.book_new();
+  const eur = Array.from({ length: 10 }, (_, index) => `EUR ${index + 1}`);
+  const inr = Array.from({ length: 17 }, (_, index) => `INR ${index + 1}`);
+  const investedEur = Array(10).fill(0);
+  investedEur[9] = 10;
+  const currentEur = Array(10).fill(0);
+  currentEur[9] = 20;
+  const investedInr = Array(17).fill(0);
+  investedInr[0] = 9000;
+  const currentInr = Array(17).fill(0);
+  currentInr[0] = 10000;
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "Jan2026", eurAmounts: investedEur, inrAmounts: investedInr, rate: 90 },
+  ], { eur, inr }), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "Jan2026", eurAmounts: currentEur, inrAmounts: currentInr, rate: 100 },
+  ], { eur, inr }), "Current_Value");
+
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  assert.equal(data.monthly.length, 27);
+  const eurAtK = data.monthly.find((row) => row.investment === "EUR 10");
+  assert.equal(eurAtK.contribution, 10);
+  assert.equal(eurAtK.value, 20);
+  const inrAtL = data.monthly.find((row) => row.investment === "INR 1");
+  assert.equal(inrAtL.contribution, 100);
+  assert.equal(inrAtL.value, 100);
 });
 
 test("accepts optional sheets that have headers but no month entries", () => {
