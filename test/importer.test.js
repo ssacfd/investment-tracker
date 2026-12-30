@@ -133,6 +133,23 @@ test("imports the existing matrix workbook with only its two required sheets", (
   assert.deepEqual(data.transactions, []);
 });
 
+test("uses Current_Value months and skips invested-only months", () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-01", eurAmounts: [100], inrAmounts: [9000] },
+    { month: "2024-03", eurAmounts: [50], inrAmounts: [0] },
+  ]), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-01", eurAmounts: [120], inrAmounts: [9900] },
+    { month: "2024-02", eurAmounts: [130], inrAmounts: [10800] },
+  ]), "Current_Value");
+
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  assert.deepEqual([...new Set(data.monthly.map((row) => row.month))], ["2024-01", "2024-02"]);
+  assert.equal(data.monthly.find((row) => row.month === "2024-02" && row.investment === "Euro fund").contribution, 0);
+  assert.equal(data.monthly.find((row) => row.month === "2024-02" && row.investment === "India ETF").contribution, 0);
+});
+
 test("accepts optional sheets that have headers but no month entries", () => {
   const workbook = XLSX.utils.book_new();
   const monthly = [{ month: "2024-01", eurAmounts: [100], inrAmounts: [9000] }];

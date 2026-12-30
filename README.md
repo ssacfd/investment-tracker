@@ -15,7 +15,7 @@ Import your existing `.xlsx` workbook directly. It must include:
 - **`Summary_Invested`** — new contributions made during each month (not cumulative amounts).
 - **`Current_Value`** — each investment's value at that month's snapshot.
 
-Both sheets use months in column A; the investment names are in the first row. Keep the same names in the same columns across sheets. Columns B–N contain EUR amounts, columns O–AB contain INR amounts, and column AE contains the month's INR-per-EUR exchange rate. Column AC (monthly sum) and AD are ignored. Blank investment cells count as zero. The app combines the two currencies into EUR and marks country allocation as `Unallocated`, since these sheets do not contain country information.
+Both sheets use months in column A; the investment names are in the first row. Keep the same names in the same columns across sheets. Columns B–N contain EUR amounts, columns O–AB contain INR amounts, and column AE contains the month's INR-per-EUR exchange rate. Column AC (monthly sum) and AD are ignored. Blank investment cells count as zero. The app uses only months present in `Current_Value`; `Summary_Invested` months without a matching current-value snapshot are skipped. If a current-value month has no matching invested row, its contributions are treated as zero. The app combines the two currencies into EUR and marks country allocation as `Unallocated`, since these sheets do not contain country information.
 
 Two additional sheets are optional:
 

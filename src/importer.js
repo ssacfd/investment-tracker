@@ -300,16 +300,6 @@ function parseWideWorkbook(workbook) {
   checkMatchingInvestments(invested, withdrawals, "withdrawls");
   checkMatchingInvestments(invested, saleCostBasis, "Sale_Cost_Basis");
 
-  for (const month of invested.months.keys()) {
-    if (!current.months.has(month)) {
-      throw new Error(`Current_Value is missing ${month}, which is listed in Summary_Invested.`);
-    }
-  }
-  for (const month of current.months.keys()) {
-    if (!invested.months.has(month)) {
-      throw new Error(`Summary_Invested is missing ${month}, which is listed in Current_Value.`);
-    }
-  }
   for (const sheet of [
     { name: "withdrawls", data: withdrawals },
     { name: "Sale_Cost_Basis", data: saleCostBasis },
@@ -336,14 +326,13 @@ function parseWideWorkbook(workbook) {
 
   const monthly = [];
   const contributionUnitsByInvestment = new Map();
-  for (const [month, investedRow] of invested.months) {
-    const currentRow = current.months.get(month);
+  for (const [month, currentRow] of current.months) {
+    const investedRow = invested.months.get(month);
     for (const investment of invested.investments) {
-      const contributionEur = eurAmount(
-        investedRow.values.get(investment.key),
-        investment.currency,
-        investedRow.inrPerEur,
-      );
+      const contributionAmount = investedRow?.values.get(investment.key) ?? 0;
+      const contributionEur = investedRow
+        ? eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur)
+        : 0;
       const valueEur = eurAmount(
         currentRow.values.get(investment.key),
         investment.currency,
@@ -361,7 +350,7 @@ function parseWideWorkbook(workbook) {
       });
       contributionUnitsByInvestment.set(
         name,
-        (contributionUnitsByInvestment.get(name) ?? 0) + investedRow.values.get(investment.key),
+        (contributionUnitsByInvestment.get(name) ?? 0) + contributionAmount,
       );
     }
   }
