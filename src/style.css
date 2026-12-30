@@ -106,6 +106,7 @@ h2 { font: 600 16px system-ui, sans-serif; letter-spacing: -.035em; margin: 0; }
 .investment-select-toggle.is-active,.chart-toggle.is-active { border-color: #9ab8a7; color: #245c49; background: #eaf2ec; }
 .chart-measure-toggles { display: flex; flex-wrap: wrap; gap: 6px; }
 .chart-zoom-control { display: flex; align-items: center; gap: 8px; color: #78817b; font-size: 9px; }
+.chart-zoom-control { margin: 8px 0 0; }
 .chart-zoom-control input { width: min(220px, 42vw); accent-color: var(--green); }
 .chart-zoom-control span { color: #4a5a50; font: 500 9px ui-monospace, monospace; }
 .chart-help { color: #929b94; font-size: 9px; }
@@ -113,9 +114,14 @@ h2 { font: 600 16px system-ui, sans-serif; letter-spacing: -.035em; margin: 0; }
 .chart-scroll[data-panning="true"] { cursor: grabbing; user-select: none; }
 .chart-canvas { position: relative; width: max-content; }
 .interactive-chart { margin: 0; touch-action: pan-x pan-y; }
+.interactive-chart-canvas { width: 100%; }
+.interactive-chart { height: 280px; }
 .interactive-line { fill: none; stroke: var(--series-color); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .invested-series-line { stroke-dasharray: 4 4; }
 .xirr-series-line { stroke-dasharray: 2 4; stroke-width: 2.4; }
+.inr-series-line { opacity: .48; stroke-width: 1.35; stroke-dasharray: 3 4; }
+.inr-series-legend { opacity: .68; font-size: 8px !important; }
+.xirr-inr-legend-swatch { opacity: .55; border-top: 1px dashed var(--series-color); background: transparent !important; }
 .chart-crosshair-line { pointer-events: none; }
 .chart-hover-tooltip { position: absolute; z-index: 2; max-width: 225px; padding: 8px 10px; border: 1px solid #dfe6df; border-radius: 6px; color: #46564b; background: #fff; box-shadow: 0 3px 10px #24372d22; font-size: 9px; line-height: 1.5; white-space: pre-line; pointer-events: none; }
 .chart-legend-scroll { max-height: 90px; overflow-y: auto; margin: 9px 0 0; }
@@ -163,6 +169,17 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .asset-country { display: block; padding-left: 30px; padding-top: 4px; color: #98a199; font-size: 9px; }
 .currency-row-note { color: #98a199; font-size: 9px; font-style: italic; }
 .currency-row-note { color: #98a199; font-size: 9px; font-style: italic; }
+.inr-currency-row td { font-size: 9px; opacity: .68; padding-top: 9px; padding-bottom: 9px; }
+.inr-currency-row .asset-link { color: #79867d; }
+.investment-types-panel { padding: 21px 22px 18px; min-height: 328px; }
+.investment-chart-month { margin: 11px 0 0 54px; color: #89938b; font-size: 9px; }
+.investment-type-line { fill: none; stroke: var(--series-color); stroke-width: 2; }
+.investment-type-marker { fill: white; stroke: var(--series-color); stroke-width: 2; }
+.investment-type-legend { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 5px 16px; padding: 0 14px 0 54px; }
+.investment-type-legend-row,.investment-type-legend-row > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.investment-type-legend-row { justify-content: space-between; color: #68746c; font-size: 9px; }
+.investment-type-legend-row i { width: 12px; height: 2px; background: var(--series-color); }
+.investment-type-legend-row strong { color: #3e4c43; font: 500 9px ui-monospace,monospace; }
 .table-empty { height: 72px; text-align: center; color: #98a199; }
 .footer { display: flex; justify-content: space-between; align-items: center; padding: 22px 0 13px; color: #849087; font-size: 9px; }
 .footer > div,.footer-actions { display: flex; align-items: center; gap: 10px; }

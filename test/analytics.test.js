@@ -128,6 +128,33 @@ test("tracks monthly portfolio XIRR and retains original INR amounts", () => {
   assert.equal(result.assets[0].originalValue, 15750);
 });
 
+test("calculates INR profit and absolute returns from original-currency cash flows", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "India ETF",
+      contribution: 90,
+      value: 100,
+      originalCurrency: "INR",
+      originalContribution: 9000,
+      originalValue: 10000,
+      currency: "EUR",
+      inrPerEur: 100,
+      country: "India",
+    },
+  ], [
+    { date: "2025-01-20", investment: "India ETF", type: "sale", amount: 10, originalAmount: 1000, originalCostBasis: 800, currency: "EUR", inrPerEur: 1, costBasis: 8 },
+    { date: "2025-01-25", investment: "India ETF", type: "income", amount: 1, originalAmount: 100, currency: "EUR", inrPerEur: 1 },
+    { date: "2025-01-28", investment: "India ETF", type: "fee", amount: -0.2, originalAmount: -20, currency: "EUR", inrPerEur: 1 },
+  ]);
+  const [asset] = result.assets;
+  assert.equal(asset.realizedProfitOriginal, 280);
+  assert.equal(asset.unrealizedProfitOriginal, 1800);
+  assert.equal(asset.totalProfitOriginal, 2080);
+  assert.equal(asset.absoluteReturnOriginalPct, 2080 / 9000);
+  assert.notEqual(asset.inrXirr, null);
+});
+
 test("does not include contributions after the latest valuation in XIRR", () => {
   const result = calculatePortfolio([
     { month: "2025-01", investment: "Index fund", contribution: 100, value: 110, currency: "EUR", inrPerEur: 1 },

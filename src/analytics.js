@@ -86,7 +86,9 @@ export function calculatePortfolio(monthly, transactions = []) {
       country: row.country || "Unallocated",
       contributionEur: 0,
       realizedProfitEur: 0,
+      originalRealizedProfit: 0,
       soldCostBasisEur: 0,
+      originalSoldCostBasis: 0,
       hasUnpricedSales: false,
       flows: [],
       originalFlows: [],
@@ -140,6 +142,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       realizedProfit += amountEur;
       if (holding) {
         holding.realizedProfitEur += amountEur;
+        holding.originalRealizedProfit += originalAmount;
         holding.flows.push({ date: transaction.date, amount: amountEur });
         holding.originalFlows.push({ date: transaction.date, amount: originalAmount });
       }
@@ -159,7 +162,9 @@ export function calculatePortfolio(monthly, transactions = []) {
     realizedProfit += amountEur - costBasisEur;
     if (holding) {
       holding.realizedProfitEur += amountEur - costBasisEur;
+      holding.originalRealizedProfit += originalAmount - (transaction.originalCostBasis ?? transaction.costBasis);
       holding.soldCostBasisEur += costBasisEur;
+      holding.originalSoldCostBasis += transaction.originalCostBasis ?? transaction.costBasis;
       holding.flows.push({ date: transaction.date, amount: amountEur });
       holding.originalFlows.push({ date: transaction.date, amount: originalAmount });
     }
@@ -203,6 +208,8 @@ export function calculatePortfolio(monthly, transactions = []) {
     });
     const remainingCostBasis = holding.contributionEur - holding.soldCostBasisEur;
     const unrealizedProfitEur = (latest?.valueEur ?? 0) - remainingCostBasis;
+    const remainingOriginalCostBasis = holding.originalContribution - holding.originalSoldCostBasis;
+    const unrealizedProfitOriginal = (latest?.originalValue ?? 0) - remainingOriginalCostBasis;
     return {
       investment: holding.investment,
       originalCurrency: holding.originalCurrency,
@@ -223,6 +230,12 @@ export function calculatePortfolio(monthly, transactions = []) {
           ...(latest ? [{ date: monthEndDate(latest.month), amount: latest.originalValue }] : []),
         ])
         : null,
+      realizedProfitOriginal: holding.hasUnpricedSales ? null : holding.originalRealizedProfit,
+      unrealizedProfitOriginal: holding.hasUnpricedSales ? null : unrealizedProfitOriginal,
+      totalProfitOriginal: holding.hasUnpricedSales ? null : holding.originalRealizedProfit + unrealizedProfitOriginal,
+      absoluteReturnOriginalPct: holding.hasUnpricedSales || holding.originalContribution === 0
+        ? null
+        : (holding.originalRealizedProfit + unrealizedProfitOriginal) / holding.originalContribution,
       realizedProfitEur: holding.hasUnpricedSales ? null : holding.realizedProfitEur,
       unrealizedProfitEur: holding.hasUnpricedSales ? null : unrealizedProfitEur,
       totalProfitEur: holding.hasUnpricedSales ? null : holding.realizedProfitEur + unrealizedProfitEur,
