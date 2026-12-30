@@ -33,7 +33,7 @@ function matrixSheet(investedRows, {
   return XLSX.utils.aoa_to_sheet(rows);
 }
 
-function wideWorkbook({ includeSales = false, includeCostBasis = false } = {}) {
+function wideWorkbook({ includeSales = false, includeCostBasis = false, includeIncomeFees = false } = {}) {
   const workbook = XLSX.utils.book_new();
   const monthly = [
     { month: "2024-01", eurAmounts: [100], inrAmounts: [9000] },
@@ -56,6 +56,12 @@ function wideWorkbook({ includeSales = false, includeCostBasis = false } = {}) {
       { month: "2024-01" },
       { month: "2024-02", eurAmounts: [20], inrAmounts: [1500] },
     ]), "Sale_Cost_Basis");
+  }
+  if (includeIncomeFees) {
+    XLSX.utils.book_append_sheet(workbook, matrixSheet([
+      { month: "2024-01" },
+      { month: "2024-02", eurAmounts: [5], inrAmounts: [-900] },
+    ]), "Income_Fees");
   }
   return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
 }
@@ -264,18 +270,24 @@ test("imports optional monthly sale proceeds and cost basis", () => {
       investment: "Euro fund",
       type: "sale",
       amount: 30,
+      originalAmount: 30,
+      originalCurrency: "EUR",
       currency: "EUR",
       inrPerEur: 1,
       costBasis: 20,
+      originalCostBasis: 20,
     },
     {
       date: "2024-02-29",
       investment: "India ETF",
       type: "sale",
       amount: 20,
+      originalAmount: 1800,
+      originalCurrency: "INR",
       currency: "EUR",
       inrPerEur: 1,
       costBasis: 16.666666666666668,
+      originalCostBasis: 1500,
     },
   ]);
 });
@@ -283,6 +295,38 @@ test("imports optional monthly sale proceeds and cost basis", () => {
 test("allows sale proceeds without cost basis, but marks the basis missing", () => {
   const data = parseWorkbook(wideWorkbook({ includeSales: true }));
   assert.equal(data.transactions[0].costBasis, null);
+});
+
+test("imports positive income and negative fees and includes them in returns", () => {
+  const data = parseWorkbook(wideWorkbook({ includeIncomeFees: true }));
+  assert.deepEqual(data.transactions, [
+    {
+      date: "2024-02-29",
+      investment: "Euro fund",
+      type: "income",
+      amount: 5,
+      originalAmount: 5,
+      originalCurrency: "EUR",
+      currency: "EUR",
+      inrPerEur: 1,
+      costBasis: null,
+    },
+    {
+      date: "2024-02-29",
+      investment: "India ETF",
+      type: "fee",
+      amount: -10,
+      originalAmount: -900,
+      originalCurrency: "INR",
+      currency: "EUR",
+      inrPerEur: 1,
+      costBasis: null,
+    },
+  ]);
+  const analysis = calculatePortfolio(data.monthly, data.transactions);
+  assert.equal(analysis.realizedProfitEur, -5);
+  assert.equal(analysis.totalProfitEur, 45);
+  assert.equal(analysis.inrPortfolioXirr, analysis.assets.find((asset) => asset.investment === "India ETF").inrXirr);
 });
 
 test("requires every optional-sheet entry to have a current-value snapshot", () => {

@@ -114,6 +114,13 @@ function matrixAmount(value, label, rowNumber) {
   return text(value) === "" ? 0 : positiveNumber(value, label, rowNumber);
 }
 
+function signedMatrixAmount(value, label, rowNumber) {
+  if (text(value) === "") return 0;
+  const parsed = typeof value === "number" ? value : Number(text(value).replace(/,/g, ""));
+  if (!Number.isFinite(parsed)) throw new Error(`Row ${rowNumber}: ${label} must be a number.`);
+  return parsed;
+}
+
 function currencyAndRate(record, rowNumber) {
   const currency = text(record.currency).toUpperCase();
   if (!["EUR", "INR"].includes(currency)) {
@@ -197,7 +204,18 @@ function parseLegacyWorkbook(workbook) {
       const costBasis = type === "sale"
         ? positiveNumber(record.cost_basis, "cost basis sold", rowNumber)
         : 0;
-      transactions.push({ date, investment, type, amount, currency, inrPerEur, costBasis });
+      transactions.push({
+        date,
+        investment,
+        type,
+        amount,
+        originalAmount: amount,
+        originalCurrency: currency,
+        currency,
+        inrPerEur,
+        costBasis,
+        originalCostBasis: costBasis,
+      });
     }
   }
 
@@ -224,7 +242,7 @@ function sheetNamed(workbook, names) {
   return name ? workbook.Sheets[name] : null;
 }
 
-function readWideSheet(sheet, sheetName, { optional = false } = {}) {
+function readWideSheet(sheet, sheetName, { optional = false, allowNegativeAmounts = false } = {}) {
   if (!sheet) return null;
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true, blankrows: true });
   if (rows.length < 2 && !optional) throw new Error(`${sheetName} sheet needs a header row and at least one month of data.`);
@@ -261,14 +279,14 @@ function readWideSheet(sheet, sheetName, { optional = false } = {}) {
     const values = new Map();
     for (const investment of investments) {
       if (text(cells[investment.column]) !== "") entered.add(investment.key);
-      values.set(investment.key, matrixAmount(
+      values.set(investment.key, (allowNegativeAmounts ? signedMatrixAmount : matrixAmount)(
         cells[investment.column],
         `${investment.name} amount`,
         index + 1,
       ));
     }
     if (investments.some((investment) => (
-      investment.currency === "INR" && values.get(investment.key) > 0
+      investment.currency === "INR" && values.get(investment.key) !== 0
     )) && !Number.isFinite(inrPerEur)) {
       throw new Error(`${sheetName} row ${index + 1}: enter the EUR to INR exchange rate in column AE.`);
     }
@@ -359,10 +377,13 @@ function parseWideWorkbook(workbook) {
 
   const withdrawalsSheet = sheetNamed(workbook, ["withdrawls", "withdrawals"]);
   const saleCostBasisSheet = sheetNamed(workbook, ["Sale_Cost_Basis"]);
+  const incomeFeesSheet = sheetNamed(workbook, ["Income_Fees"]);
   const withdrawals = readWideSheet(withdrawalsSheet, "withdrawls", { optional: true });
   const saleCostBasis = readWideSheet(saleCostBasisSheet, "Sale_Cost_Basis", { optional: true });
+  const incomeFees = readWideSheet(incomeFeesSheet, "Income_Fees", { optional: true, allowNegativeAmounts: true });
   checkMatchingInvestments(invested, withdrawals, "withdrawls");
   checkMatchingInvestments(invested, saleCostBasis, "Sale_Cost_Basis");
+  checkMatchingInvestments(invested, incomeFees, "Income_Fees");
 
   for (const sheet of [
     { name: "withdrawls", data: withdrawals },
@@ -497,11 +518,35 @@ function parseWideWorkbook(workbook) {
           investment: name,
           type: "sale",
           amount: eurAmount(amount, investment.currency, row.inrPerEur),
+          originalAmount: amount,
+          originalCurrency: investment.currency,
           currency: "EUR",
           inrPerEur: 1,
           costBasis: costBasisRow?.entered.has(investment.key)
             ? eurAmount(costBasis, investment.currency, costBasisRow.inrPerEur)
             : null,
+          originalCostBasis: costBasisRow?.entered.has(investment.key) ? costBasis : null,
+        });
+      }
+    }
+  }
+
+  if (incomeFees) {
+    for (const [month, row] of incomeFees.months) {
+      for (const investment of incomeFees.investments) {
+        if (isCashInvestment(investment)) continue;
+        const amount = row.values.get(investment.key);
+        if (amount === 0) continue;
+        transactions.push({
+          date: endOfMonth(month),
+          investment: displayName(investment),
+          type: amount > 0 ? "income" : "fee",
+          amount: eurAmount(amount, investment.currency, row.inrPerEur),
+          originalAmount: amount,
+          originalCurrency: investment.currency,
+          currency: "EUR",
+          inrPerEur: 1,
+          costBasis: null,
         });
       }
     }
@@ -548,7 +593,7 @@ export function downloadTemplate() {
   ];
   const instructionRows = [
     "Local Investment Tracker — workbook template",
-    "Required sheets: Summary_Invested and Current_Value. Optional sheets: withdrawls and Sale_Cost_Basis.",
+    "Required sheets: Summary_Invested and Current_Value. Optional sheets: withdrawls, Sale_Cost_Basis, and Income_Fees.",
     "Replace the example investment names in row 1 with the same names in the same columns on every sheet.",
     "Column A is the month. Columns B:K are EUR amounts; columns L:AB are INR amounts. Column AE is INR per EUR (1 EUR equals this many INR).",
     "INR values are divided by the row's AE exchange rate to convert them to EUR.",
@@ -557,13 +602,14 @@ export function downloadTemplate() {
     "Summary_Invested contains new contributions for the month, not cumulative totals. Current_Value contains that month's holding values.",
     "In withdrawls, enter the full sale proceeds for each investment in the month it was sold.",
     "In Sale_Cost_Basis, enter the original cost of the part sold, in the same currency as that investment's column.",
-    "You may omit withdrawls and Sale_Cost_Basis. Without Sale_Cost_Basis, realised and unrealised profit are unavailable for investments with sales.",
+    "You may omit withdrawls, Sale_Cost_Basis, and Income_Fees. Without Sale_Cost_Basis, realised and unrealised profit are unavailable for investments with sales.",
+    "In Income_Fees, enter dividends and interest as positive amounts and fees as negative amounts. The sheet uses the same monthly investment matrix and exchange-rate layout.",
     "Column AC (monthly sum) and AD are ignored. Country estimates use INR currency and recognized index investment names; other EUR investments are Unallocated.",
     "Importing a workbook replaces the portfolio currently saved in this browser.",
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(instructionRows.map((text) => [text])), "Read Me");
   const headerRow = [investmentHeaders];
-  for (const sheetName of ["Summary_Invested", "Current_Value", "withdrawls", "Sale_Cost_Basis"]) {
+  for (const sheetName of ["Summary_Invested", "Current_Value", "withdrawls", "Sale_Cost_Basis", "Income_Fees"]) {
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(headerRow), sheetName);
   }
   XLSX.writeFile(workbook, "investment-tracker-template.xlsx");
