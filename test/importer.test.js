@@ -325,10 +325,10 @@ test("imports positive income and negative fees and includes them in returns", (
     },
   ]);
   const analysis = calculatePortfolio(data.monthly, data.transactions);
-  assert.equal(analysis.realizedProfitEur, -10);
+  assert.equal(analysis.realizedProfitEur, -5);
   assert.equal(analysis.totalProfitEur, 45);
   assert.equal(analysis.assets.find((asset) => asset.investment === "Euro fund").dividendsInterestEur, 5);
-  assert.equal(analysis.assets.find((asset) => asset.investment === "Euro fund").realizedProfitEur, 0);
+  assert.equal(analysis.assets.find((asset) => asset.investment === "Euro fund").realizedProfitEur, 5);
   assert.equal(analysis.assets.find((asset) => asset.investment === "India ETF").realizedProfitEur, -10);
   assert.equal(analysis.inrPortfolioXirr, analysis.assets.find((asset) => asset.investment === "India ETF").inrXirr);
 });

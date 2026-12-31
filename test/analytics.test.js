@@ -238,11 +238,11 @@ test("calculates INR profit and absolute returns from original-currency cash flo
     { date: "2025-01-28", investment: "India ETF", type: "fee", amount: -0.2, originalAmount: -20, currency: "EUR", inrPerEur: 1 },
   ]);
   const [asset] = result.assets;
-  assert.equal(asset.realizedProfitOriginal, 180);
+  assert.equal(asset.realizedProfitOriginal, 280);
   assert.equal(asset.unrealizedProfitOriginal, 1800);
   assert.equal(asset.dividendsInterestOriginal, 100);
   assert.equal(asset.dividendsInterestEur, 1);
-  assert.equal(asset.realizedProfitEur, 1.8);
+  assert.equal(asset.realizedProfitEur, 2.8);
   assert.equal(asset.totalProfitEur, 20.8);
   assert.equal(asset.totalProfitOriginal, 2080);
   assert.equal(asset.absoluteReturnOriginalPct, 2080 / 9000);

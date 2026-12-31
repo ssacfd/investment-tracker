@@ -153,6 +153,8 @@ export function calculatePortfolio(monthly, transactions = []) {
         if (transaction.type === "income") {
           holding.dividendsInterestEur += amountEur;
           holding.originalDividendsInterest += originalAmount;
+          holding.realizedProfitEur += amountEur;
+          holding.originalRealizedProfit += originalAmount;
         } else {
           holding.realizedProfitEur += amountEur;
           holding.originalRealizedProfit += originalAmount;
@@ -244,13 +246,11 @@ export function calculatePortfolio(monthly, transactions = []) {
     const dividendsInterestEur = holding.originalCurrency === "INR"
       ? convertProfitEur(holding.originalDividendsInterest)
       : holding.dividendsInterestEur;
-    const totalProfitOriginal = holding.originalRealizedProfit
-      + holding.originalDividendsInterest
-      + unrealizedProfitOriginal;
+    const totalProfitOriginal = holding.originalRealizedProfit + unrealizedProfitOriginal;
     const absoluteReturnOriginalPct = holding.originalContribution === 0
       ? null
       : totalProfitOriginal / holding.originalContribution;
-    const totalProfitEur = realizedProfitEur + dividendsInterestEur + unrealizedProfitEur;
+    const totalProfitEur = realizedProfitEur + unrealizedProfitEur;
     return {
       investment: holding.investment,
       originalCurrency: holding.originalCurrency,
@@ -361,7 +361,7 @@ export function calculatePortfolio(monthly, transactions = []) {
     totalWithdrawalsEur: totalWithdrawals,
     realizedProfitEur,
     unrealizedProfitEur,
-    totalProfitEur: canCalculateProfit ? realizedProfitEur + unrealizedProfitEur + dividendsInterestEur : null,
+    totalProfitEur: canCalculateProfit ? realizedProfitEur + unrealizedProfitEur : null,
     portfolioXirr,
     inrPortfolioXirr,
     inrPortfolioEurXirr,
