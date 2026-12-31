@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f6f2" />
+    <meta name="description" content="How to fill in the Investment Tracker workbook template." />
+    <link rel="icon" href="data:," />
+    <title>Workbook guide — Investment Tracker</title>
+    <style>
+      :root {
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #242a27;
+        background: #f5f6f2;
+        --green: #2f725f;
+        --line: #e6e9e3;
+        --muted: #78817b;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-width: 320px; }
+      .page { max-width: 900px; margin: 0 auto; padding: 0 24px 48px; }
+      header { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); }
+      .brand { color: #194f40; font: 700 11px ui-monospace, monospace; letter-spacing: .12em; text-decoration: none; }
+      .back { color: var(--green); font-size: 12px; font-weight: 600; text-decoration: none; }
+      .eyebrow { margin: 43px 0 11px; color: var(--green); font: 500 9px ui-monospace, monospace; letter-spacing: .12em; }
+      h1 { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.06; letter-spacing: -.05em; }
+      .intro { max-width: 680px; margin: 14px 0 30px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+      section { margin: 13px 0; padding: 22px 24px; border: 1px solid var(--line); border-radius: 9px; background: white; }
+      h2 { margin: 0 0 10px; font-size: 16px; }
+      p, li { color: #626d65; font-size: 12px; line-height: 1.7; }
+      p:last-child { margin-bottom: 0; }
+      ul, ol { margin: 8px 0 0; padding-left: 20px; }
+      li + li { margin-top: 6px; }
+      code { padding: 2px 5px; border-radius: 4px; background: #f2f4f0; color: #365447; font: 11px ui-monospace, monospace; }
+      table { width: 100%; margin-top: 12px; border-collapse: collapse; text-align: left; }
+      th, td { padding: 9px; border-bottom: 1px solid var(--line); color: #626d65; font-size: 11px; }
+      th { color: #365447; font-size: 9px; text-transform: uppercase; }
+      .note { margin-top: 24px; color: #8a948d; font-size: 10px; }
+      @media (max-width: 560px) {
+        .page { padding: 0 18px 34px; }
+        section { padding: 18px; }
+        header { gap: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header>
+        <a class="brand" href="./">PORTFOLIO / PRIVATE TRACKER</a>
+        <a class="back" href="./">Back to portfolio</a>
+      </header>
+      <p class="eyebrow">WORKBOOK GUIDE</p>
+      <h1>What to enter in each sheet</h1>
+      <p class="intro">Use the workbook to record purchases, values, sales, and income by investment and month. The app keeps the full purchase and sale records; <code>Profits_Reinvested</code> separately labels only the profit portion of a purchase that you reinvested.</p>
+
+      <section>
+        <h2>Required sheets</h2>
+        <ul>
+          <li><strong><code>Summary_Invested</code>:</strong> enter the total amount purchased for each investment in each month. Include both your own money and any profit you reinvested. Enter monthly purchases, not a running balance.</li>
+          <li><strong><code>Current_Value</code>:</strong> enter each investment's value at that month's snapshot. This is the value currently held, not the amount purchased.</li>
+        </ul>
+        <p>Months go in column A. Put investment names in the header row and use the exact same names in the same columns across sheets. Columns B–K are EUR, L–AB are INR, and column AE is that row's INR-per-EUR rate. Blank amounts count as zero.</p>
+      </section>
+
+      <section>
+        <h2>Mark only reinvested profits</h2>
+        <p><strong><code>Profits_Reinvested</code></strong> is optional. In a month when you use profit to buy an investment, enter only the profit amount included in that purchase, in the same investment column and currency as <code>Summary_Invested</code>. Do not enter the sale proceeds or the cost basis here.</p>
+        <p>Example: an earlier holding is sold for €120, with €100 cost basis and €20 profit. You buy €20 of Fund B using that profit and put another €100 into Fund C from the returned principal:</p>
+        <table>
+          <thead><tr><th>Sheet</th><th>Fund B</th><th>Fund C</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>Summary_Invested</code></td><td>€20</td><td>€100</td><td>Record the full purchases.</td></tr>
+            <tr><td><code>Profits_Reinvested</code></td><td>€20</td><td>blank / €0</td><td>Only Fund B's purchase came from profit.</td></tr>
+          </tbody>
+        </table>
+        <p>For these purchases, total invested is €120, profit reinvested is €20, and own money invested is €100. The profit entry cannot exceed that investment's purchase amount in <code>Summary_Invested</code>.</p>
+        <p>This sheet may be sparse: include only months when profit was reinvested. Missing months mean zero and do not cause an import error. Profits can be marked against a different investment than the one sold; the app does not compare this sheet with sales, withdrawals, or cost-basis entries.</p>
+      </section>
+
+      <section>
+        <h2>Other optional sheets</h2>
+        <ul>
+          <li><strong><code>withdrawls</code></strong> (also accepts <code>withdrawals</code>): enter full sale proceeds in the investment and month sold.</li>
+          <li><strong><code>Sale_Cost_Basis</code>:</strong> enter the original cost of the units sold. This is needed to calculate realised and unrealised profit after a sale.</li>
+          <li><strong><code>Income_Fees</code>:</strong> enter dividends and interest as positive amounts and fees as negative amounts.</li>
+        </ul>
+        <p>Optional sheets only need rows for months with events; they do not need a row for every month or a matching <code>Current_Value</code> snapshot.</p>
+      </section>
+
+      <section>
+        <h2>What happens to XIRR?</h2>
+        <p><code>Profits_Reinvested</code> is only a breakdown of the source of purchases. It does not change or offset any cash flows. Portfolio and investment XIRR continue to use all recorded purchases, sales, withdrawals, dividends, interest, fees, and the latest current value. The app does not infer a transfer between investments from the profit entries.</p>
+      </section>
+
+      <section>
+        <h2>Dashboard labels</h2>
+        <ul>
+          <li><strong>Total invested:</strong> all purchases in <code>Summary_Invested</code>.</li>
+          <li><strong>Profit reinvested:</strong> the amounts entered in <code>Profits_Reinvested</code>.</li>
+          <li><strong>Own money invested:</strong> total invested minus profit reinvested.</li>
+          <li><strong>Currently invested:</strong> total purchase basis minus the cost basis of units sold; it is different from own money invested.</li>
+        </ul>
+      </section>
+      <p class="note">For INR investments, amounts are calculated in INR first where applicable, then shown in EUR using the latest available valuation exchange rate. The workbook stays in your browser when imported.</p>
+    </main>
+  </body>
+</html>

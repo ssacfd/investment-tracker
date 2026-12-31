@@ -259,12 +259,12 @@ test("accepts optional sheets that have headers but no month entries", () => {
   XLSX.utils.book_append_sheet(workbook, matrixSheet(values), "Current_Value");
   XLSX.utils.book_append_sheet(workbook, matrixSheet([]), "withdrawls");
   XLSX.utils.book_append_sheet(workbook, matrixSheet([]), "Sale_Cost_Basis");
-  XLSX.utils.book_append_sheet(workbook, matrixSheet([]), "Reinvested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([]), "Profits_Reinvested");
   const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
   assert.deepEqual(data.transactions, []);
 });
 
-test("imports a sparse Reinvested sheet and defaults absent months to zero", () => {
+test("imports a sparse Profits_Reinvested sheet and defaults absent months to zero", () => {
   const workbook = XLSX.utils.book_new();
   const monthly = [
     { month: "2024-01", eurAmounts: [100], inrAmounts: [9000] },
@@ -276,7 +276,7 @@ test("imports a sparse Reinvested sheet and defaults absent months to zero", () 
   ]), "Current_Value");
   XLSX.utils.book_append_sheet(workbook, matrixSheet([
     { month: "2024-02", eurAmounts: [20], inrAmounts: [900] },
-  ]), "Reinvested");
+  ]), "Profits_Reinvested");
 
   const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
   const euroFund = data.monthly.find((row) => row.investment === "Euro fund" && row.month === "2024-01");
@@ -299,12 +299,28 @@ test("rejects reinvested amounts above the matching monthly investment", () => {
   ]), "Current_Value");
   XLSX.utils.book_append_sheet(workbook, matrixSheet([
     { month: "2024-01", eurAmounts: [101], inrAmounts: [0] },
-  ]), "Reinvested");
+  ]), "Profits_Reinvested");
 
   assert.throws(
     () => parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" })),
-    /Reinvested amount for Euro fund in 2024-01 exceeds Summary_Invested/,
+    /Profit reinvested for Euro fund in 2024-01 exceeds Summary_Invested/,
   );
+});
+
+test("continues accepting the earlier Reinvested sheet name", () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-01", eurAmounts: [100], inrAmounts: [9000] },
+  ]), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-01", eurAmounts: [120], inrAmounts: [9900] },
+  ]), "Current_Value");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-01", eurAmounts: [10], inrAmounts: [0] },
+  ]), "Reinvested");
+
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  assert.equal(data.monthly.find((row) => row.investment === "Euro fund").originalReinvestedContribution, 10);
 });
 
 test("imports optional monthly sale proceeds and cost basis", () => {

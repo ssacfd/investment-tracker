@@ -3,6 +3,19 @@ import "./style.css";
 
 const STORAGE_KEY = "personal-investment-tracker-v1";
 const COLORS = ["#397e69", "#8bb79c", "#e7a35a", "#627d98", "#bb7c8b", "#9d8bd4", "#b3a16a"];
+const INVESTMENT_COLUMNS = [
+  ["totalInvested", "Total invested"],
+  ["ownMoneyInvested", "Own money invested"],
+  ["profitReinvested", "Profit reinvested"],
+  ["currentlyInvested", "Currently invested"],
+  ["currentValue", "Current value"],
+  ["realized", "Realised"],
+  ["unrealized", "Unrealised"],
+  ["income", "Dividends / interests"],
+  ["totalProfit", "Total profit"],
+  ["absoluteReturn", "Absolute return"],
+  ["xirr", "XIRR"],
+];
 const app = document.querySelector("#app");
 const fileInput = document.createElement("input");
 fileInput.type = "file";
@@ -14,6 +27,7 @@ let portfolio = { monthly: [], transactions: [] };
 let storageNotice = "";
 let sortBy = "profit";
 let sortThenBy = "";
+let visibleInvestmentColumns = new Set(INVESTMENT_COLUMNS.map(([key]) => key));
 let selectedChartInvestments = new Set();
 let visibleChartMetrics = new Set(["invested", "value", "xirr"]);
 const hiddenChartSeries = new Set();
@@ -479,34 +493,35 @@ function assetRows(assets) {
     const country = escapeHtml(asset.country);
     const rank = String(index + 1).padStart(2, "0");
     const currencyStack = (eur, inr, eurClass = "", inrClass = "") => `<span class="currency-stack"><span class="currency-stack-primary ${eurClass}"><small>EUR</small>${eur}</span><span class="currency-stack-secondary ${inrClass}"><small>INR</small>${inr}</span></span>`;
+    const cell = (key, content, className = "") => `<td data-investment-column="${key}" class="${className}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}>${content}</td>`;
     const eurRow = `<tr class="eur-investment-row">
       <td><span class="rank">${asset.originalCurrency === "INR" ? "&nbsp;" : rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details in EUR">${investmentName}</button><span class="asset-country">${asset.originalCurrency === "INR" ? `EUR equivalent · ${country}` : country}</span></td>
-      <td>${money(asset.contributionEur)}</td>
-      <td>${money(asset.externalInvestedEur)}</td>
-      <td>${money(asset.reinvestedEur)}</td>
-      <td>${displayMoney(asset.currentlyInvestedEur)}</td>
-      <td>${money(asset.valueEur)}</td>
-      <td class="${signedClass(asset.realizedProfitEur)}">${displayMoney(asset.realizedProfitEur)}</td>
-      <td class="${signedClass(asset.unrealizedProfitEur)}">${displayMoney(asset.unrealizedProfitEur)}</td>
-      <td class="${signedClass(asset.dividendsInterestEur)}">${displayMoney(asset.dividendsInterestEur)}</td>
-      <td class="${signedClass(asset.totalProfitEur)}">${displayMoney(asset.totalProfitEur)}</td>
-      <td class="${signedClass(asset.absoluteReturnPct)}">${percent(asset.absoluteReturnPct)}</td>
-      <td class="${signedClass(asset.xirr ?? 0)}">${percent(asset.xirr)}</td>
+      ${cell("totalInvested", money(asset.contributionEur))}
+      ${cell("ownMoneyInvested", money(asset.externalInvestedEur))}
+      ${cell("profitReinvested", money(asset.reinvestedEur))}
+      ${cell("currentlyInvested", displayMoney(asset.currentlyInvestedEur))}
+      ${cell("currentValue", money(asset.valueEur))}
+      ${cell("realized", displayMoney(asset.realizedProfitEur), signedClass(asset.realizedProfitEur))}
+      ${cell("unrealized", displayMoney(asset.unrealizedProfitEur), signedClass(asset.unrealizedProfitEur))}
+      ${cell("income", displayMoney(asset.dividendsInterestEur), signedClass(asset.dividendsInterestEur))}
+      ${cell("totalProfit", displayMoney(asset.totalProfitEur), signedClass(asset.totalProfitEur))}
+      ${cell("absoluteReturn", percent(asset.absoluteReturnPct), signedClass(asset.absoluteReturnPct))}
+      ${cell("xirr", percent(asset.xirr), signedClass(asset.xirr ?? 0))}
     </tr>`;
     if (asset.originalCurrency !== "INR") return eurRow;
     return `<tr class="inr-investment-row">
       <td><span class="rank">${rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details">${investmentName}</button><span class="asset-country">EUR equivalent above · INR below · ${country}</span></td>
-      <td>${currencyStack(money(asset.contributionEur), moneyInr(asset.originalContribution))}</td>
-      <td>${currencyStack(money(asset.externalInvestedEur), moneyInr(asset.externalInvestedOriginal))}</td>
-      <td>${currencyStack(money(asset.reinvestedEur), moneyInr(asset.originalReinvested))}</td>
-      <td>${currencyStack(displayMoney(asset.currentlyInvestedEur), asset.currentlyInvestedOriginal == null ? "—" : moneyInr(asset.currentlyInvestedOriginal))}</td>
-      <td>${currencyStack(money(asset.valueEur), moneyInr(asset.originalValue))}</td>
-      <td>${currencyStack(displayMoney(asset.realizedProfitEur), asset.realizedProfitOriginal == null ? "—" : moneyInr(asset.realizedProfitOriginal), signedClass(asset.realizedProfitEur), signedClass(asset.realizedProfitOriginal))}</td>
-      <td>${currencyStack(displayMoney(asset.unrealizedProfitEur), asset.unrealizedProfitOriginal == null ? "—" : moneyInr(asset.unrealizedProfitOriginal), signedClass(asset.unrealizedProfitEur), signedClass(asset.unrealizedProfitOriginal))}</td>
-      <td>${currencyStack(displayMoney(asset.dividendsInterestEur), moneyInr(asset.dividendsInterestOriginal), signedClass(asset.dividendsInterestEur), signedClass(asset.dividendsInterestOriginal))}</td>
-      <td>${currencyStack(displayMoney(asset.totalProfitEur), asset.totalProfitOriginal == null ? "—" : moneyInr(asset.totalProfitOriginal), signedClass(asset.totalProfitEur), signedClass(asset.totalProfitOriginal))}</td>
-      <td>${currencyStack(percent(asset.absoluteReturnPct), percent(asset.absoluteReturnOriginalPct), signedClass(asset.absoluteReturnPct), signedClass(asset.absoluteReturnOriginalPct))}</td>
-      <td>${currencyStack(percent(asset.xirr), percent(asset.inrXirr), signedClass(asset.xirr), signedClass(asset.inrXirr))}</td>
+      ${cell("totalInvested", currencyStack(money(asset.contributionEur), moneyInr(asset.originalContribution)))}
+      ${cell("ownMoneyInvested", currencyStack(money(asset.externalInvestedEur), moneyInr(asset.externalInvestedOriginal)))}
+      ${cell("profitReinvested", currencyStack(money(asset.reinvestedEur), moneyInr(asset.originalReinvested)))}
+      ${cell("currentlyInvested", currencyStack(displayMoney(asset.currentlyInvestedEur), asset.currentlyInvestedOriginal == null ? "—" : moneyInr(asset.currentlyInvestedOriginal)))}
+      ${cell("currentValue", currencyStack(money(asset.valueEur), moneyInr(asset.originalValue)))}
+      ${cell("realized", currencyStack(displayMoney(asset.realizedProfitEur), asset.realizedProfitOriginal == null ? "—" : moneyInr(asset.realizedProfitOriginal), signedClass(asset.realizedProfitEur), signedClass(asset.realizedProfitOriginal)), signedClass(asset.realizedProfitEur))}
+      ${cell("unrealized", currencyStack(displayMoney(asset.unrealizedProfitEur), asset.unrealizedProfitOriginal == null ? "—" : moneyInr(asset.unrealizedProfitOriginal), signedClass(asset.unrealizedProfitEur), signedClass(asset.unrealizedProfitOriginal)), signedClass(asset.unrealizedProfitEur))}
+      ${cell("income", currencyStack(displayMoney(asset.dividendsInterestEur), moneyInr(asset.dividendsInterestOriginal), signedClass(asset.dividendsInterestEur), signedClass(asset.dividendsInterestOriginal)), signedClass(asset.dividendsInterestEur))}
+      ${cell("totalProfit", currencyStack(displayMoney(asset.totalProfitEur), asset.totalProfitOriginal == null ? "—" : moneyInr(asset.totalProfitOriginal), signedClass(asset.totalProfitEur), signedClass(asset.totalProfitOriginal)), signedClass(asset.totalProfitEur))}
+      ${cell("absoluteReturn", currencyStack(percent(asset.absoluteReturnPct), percent(asset.absoluteReturnOriginalPct), signedClass(asset.absoluteReturnPct), signedClass(asset.absoluteReturnOriginalPct)), signedClass(asset.absoluteReturnPct))}
+      ${cell("xirr", currencyStack(percent(asset.xirr), percent(asset.inrXirr), signedClass(asset.xirr), signedClass(asset.inrXirr)), signedClass(asset.xirr))}
     </tr>`;
   }).join("");
 }
@@ -595,8 +610,8 @@ function render() {
   const hasData = hasInvestments || portfolio.cashBalanceEur != null;
   const sortOptions = [
     ["invested", "Total invested", "contributionEur"],
-    ["externalInvested", "External invested", "externalInvestedEur"],
-    ["reinvested", "Reinvested", "reinvestedEur"],
+    ["externalInvested", "Own money invested", "externalInvestedEur"],
+    ["reinvested", "Profit reinvested", "reinvestedEur"],
     ["currentlyInvested", "Currently invested", "currentlyInvestedEur"],
     ["currentValue", "Current value", "valueEur"],
     ["realized", "Realised", "realizedProfitEur"],
@@ -612,6 +627,7 @@ function render() {
     .map(([key, label]) => `<option value="${key}" ${selectedKey === key ? "selected" : ""}>${label}</option>`)
     .join("");
   const rankedAssets = rankAssets(metrics.assets, sortFields[sortBy], sortFields[sortThenBy]);
+  const columnToggleMarkup = INVESTMENT_COLUMNS.map(([key, label]) => `<label><input type="checkbox" data-column-toggle="${key}" ${visibleInvestmentColumns.has(key) ? "checked" : ""} /><span>${label}</span></label>`).join("");
   app.innerHTML = `
     <div class="shell">
       <header class="topbar">
@@ -633,7 +649,7 @@ function render() {
         </section>
 
         ${!hasData ? `<section class="welcome-card">
-          <div class="welcome-symbol">↗</div><div class="welcome-copy"><p class="eyebrow">GET STARTED</p><h2>Bring your portfolio into focus.</h2><p>Import your workbook with Summary_Invested and Current_Value. The withdrawls, Sale_Cost_Basis, Income_Fees, and Reinvested sheets are optional.</p></div>
+          <div class="welcome-symbol">↗</div><div class="welcome-copy"><p class="eyebrow">GET STARTED</p><h2>Bring your portfolio into focus.</h2><p>Import your workbook with Summary_Invested and Current_Value. The withdrawls, Sale_Cost_Basis, Income_Fees, and Profits_Reinvested sheets are optional.</p></div>
           <div class="welcome-actions"><button class="button button-primary" id="welcome-import">Import a workbook</button><button class="text-button" id="welcome-template">Download the workbook template <span>↗</span></button></div>
         </section>` : ""}
 
@@ -641,8 +657,8 @@ function render() {
           <article class="metric-card metric-primary"><div class="metric-label">CURRENT INVESTMENT VALUE <span class="metric-icon">◷</span></div><div class="metric-value">${money(metrics.currentValueEur)}</div><div class="metric-foot">Excludes cash · latest snapshot · EUR</div></article>
           <article class="metric-card"><div class="metric-label">CASH BALANCE</div><div class="metric-value">${money(portfolio.cashBalanceEur ?? 0)}</div><div class="metric-foot">Latest Current_Value snapshot · EUR</div></article>
           <article class="metric-card"><div class="metric-label">TOTAL INVESTED</div><div class="metric-value">${money(metrics.totalContributionsEur)}</div><div class="metric-foot">Sum of monthly contributions · EUR</div></article>
-          <article class="metric-card"><div class="metric-label">EXTERNAL INVESTED</div><div class="metric-value">${money(metrics.externalInvestedEur)}</div><div class="metric-foot">Purchases excluding reinvestment · EUR</div></article>
-          <article class="metric-card"><div class="metric-label">REINVESTED</div><div class="metric-value">${money(metrics.reinvestedEur)}</div><div class="metric-foot">Purchases funded by sale proceeds · EUR</div></article>
+          <article class="metric-card"><div class="metric-label">OWN MONEY INVESTED</div><div class="metric-value">${money(metrics.externalInvestedEur)}</div><div class="metric-foot">Total purchases − profit reinvested · EUR</div></article>
+          <article class="metric-card"><div class="metric-label">PROFIT REINVESTED</div><div class="metric-value">${money(metrics.reinvestedEur)}</div><div class="metric-foot">Profit portion of purchases · EUR</div></article>
           <article class="metric-card"><div class="metric-label">CURRENTLY INVESTED</div><div class="metric-value">${displayMoney(metrics.currentlyInvestedEur)}</div><div class="metric-foot">Total invested − sold cost basis · EUR</div></article>
           <article class="metric-card"><div class="metric-label">UNREALISED PROFIT</div><div class="metric-value ${signedClass(metrics.unrealizedProfitEur)}">${displayMoney(metrics.unrealizedProfitEur)}</div><div class="metric-foot">${metrics.unrealizedProfitEur == null ? "Add sale cost basis to calculate profit" : "On current holdings"}</div></article>
           <article class="metric-card"><div class="metric-label">REALISED PROFIT</div><div class="metric-value ${signedClass(metrics.realizedProfitEur)}">${displayMoney(metrics.realizedProfitEur)}</div><div class="metric-foot">${metrics.realizedProfitEur == null ? "Add sale cost basis to calculate profit" : "Sale profit + fees + dividends / interest"}</div></article>
@@ -660,16 +676,16 @@ function render() {
 
         <section class="panel investments-panel">
           <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Realised includes sale profit, fees, dividends and interest. Total profit = realised + unrealised.</p></div>
-            ${hasInvestments ? `<div class="heading-tools"><div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking"><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
+            ${hasInvestments ? `<div class="heading-tools"><div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking"><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label><details class="column-visibility"><summary>Columns</summary><div class="column-visibility-options"><strong>Show columns</strong>${columnToggleMarkup}</div></details></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
-          <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th><th>TOTAL INVESTED</th><th>EXTERNAL INVESTED</th><th>REINVESTED</th><th>CURRENTLY INVESTED</th><th>CURRENT VALUE</th><th>REALISED</th><th>UNREALISED</th><th>DIVIDENDS / INTERESTS</th><th>TOTAL PROFIT</th><th>ABSOLUTE RETURN</th><th>XIRR</th></tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th>${INVESTMENT_COLUMNS.map(([key, label]) => `<th data-investment-column="${key}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}>${label.toUpperCase()}</th>`).join("")}</tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
         </section>
 
         <section class="panel performance-panel additional-performance-panel"><div class="panel-heading"><div><p class="eyebrow">INVESTMENT COMPARISON</p><h2>Portfolio and selected investments</h2><p class="section-copy">${escapeHtml(chartSelectionDescription)}</p></div><span class="period-pill">${metrics.history.length ? `${metrics.history.length} MONTHS` : "MONTHLY VIEW"}</span></div>
           ${interactiveChartMarkup("detailed-performance-chart", metrics.history, performanceSeries, { selectionControls })}
         </section>
 
-        <footer class="footer"><div><span class="footer-logo">P</span><span>Built for a more considered view of your wealth.</span></div><div class="footer-actions">${hasData ? '<button class="text-button danger-button" id="clear-button">Clear local portfolio</button>' : ""}<a class="text-button" href="${import.meta.env.BASE_URL}calculations.html">How values are calculated</a><span>EUR reporting · Local storage only</span></div></footer>
+        <footer class="footer"><div><span class="footer-logo">P</span><span>Built for a more considered view of your wealth.</span></div><div class="footer-actions">${hasData ? '<button class="text-button danger-button" id="clear-button">Clear local portfolio</button>' : ""}<a class="text-button" href="${import.meta.env.BASE_URL}template-guide.html">How to fill in the workbook</a><a class="text-button" href="${import.meta.env.BASE_URL}calculations.html">How values are calculated</a><span>EUR reporting · Local storage only</span></div></footer>
         <p class="disclaimer">For personal tracking and informational purposes only. This app does not provide investment or tax advice.</p>
       </main>
     </div>`;
@@ -715,6 +731,14 @@ function render() {
   document.querySelector("#sort-then-select")?.addEventListener("change", (event) => {
     sortThenBy = event.target.value;
     render();
+  });
+  document.querySelectorAll("[data-column-toggle]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const key = input.dataset.columnToggle;
+      if (input.checked) visibleInvestmentColumns.add(key);
+      else visibleInvestmentColumns.delete(key);
+      render();
+    });
   });
   document.querySelector("#clear-button")?.addEventListener("click", () => {
     if (window.confirm("Clear all investment data saved in this browser? This cannot be undone.")) {

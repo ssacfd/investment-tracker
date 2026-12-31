@@ -54,8 +54,8 @@ test("ranks assets by the primary field, using a secondary field for ties", () =
   );
 });
 
-test("excludes matched reinvested sales from portfolio XIRR but retains them in investment XIRR", () => {
-  const result = calculatePortfolio([
+test("profit-reinvested amounts do not affect portfolio or investment XIRR", () => {
+  const rows = [
     {
       month: "2025-01",
       investment: "Source fund",
@@ -74,23 +74,23 @@ test("excludes matched reinvested sales from portfolio XIRR but retains them in 
       currency: "EUR",
       inrPerEur: 1,
     },
-  ], [
+  ];
+  const sales = [
     { date: "2025-01-31", investment: "Source fund", type: "sale", amount: 50, currency: "EUR", inrPerEur: 1, costBasis: 50 },
-  ]);
+  ];
+  const result = calculatePortfolio(rows, sales);
+  const baseline = calculatePortfolio(rows.map((row) => ({ ...row, reinvestedContribution: 0 })), sales);
   const destination = result.assets.find(({ investment }) => investment === "Destination fund");
 
   assert.equal(result.totalContributionsEur, 150);
   assert.equal(result.externalInvestedEur, 100);
   assert.equal(result.reinvestedEur, 50);
-  assert.equal(result.portfolioXirr, calculateXirr([
-    { date: "2025-01-15", amount: -100 },
-    { date: "2025-01-31", amount: 100 },
-  ]));
-  assert.ok(destination.xirr != null);
+  assert.equal(result.portfolioXirr, baseline.portfolioXirr);
+  assert.equal(destination.xirr, baseline.assets.find(({ investment }) => investment === "Destination fund").xirr);
 });
 
-test("keeps reinvestments without enough prior sale proceeds as external portfolio cash flows", () => {
-  const result = calculatePortfolio([
+test("profit-reinvested amounts are not compared with sale proceeds", () => {
+  const rows = [
     {
       month: "2025-01",
       investment: "Source fund",
@@ -109,14 +109,14 @@ test("keeps reinvestments without enough prior sale proceeds as external portfol
       currency: "EUR",
       inrPerEur: 1,
     },
-  ], [
+  ];
+  const sales = [
     { date: "2025-01-31", investment: "Source fund", type: "sale", amount: 30, currency: "EUR", inrPerEur: 1, costBasis: 30 },
-  ]);
+  ];
+  const result = calculatePortfolio(rows, sales);
+  const baseline = calculatePortfolio(rows.map((row) => ({ ...row, reinvestedContribution: 0 })), sales);
 
-  assert.equal(result.portfolioXirr, calculateXirr([
-    { date: "2025-01-15", amount: -120 },
-    { date: "2025-01-31", amount: 120 },
-  ]));
+  assert.equal(result.portfolioXirr, baseline.portfolioXirr);
 });
 
 test("calculates realised and unrealised profit after a sale", () => {
