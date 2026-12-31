@@ -7,8 +7,9 @@ export function toEur(amount, currency, inrPerEur = 1) {
 export function calculateCountryAllocation(assets) {
   const groups = new Map();
   for (const asset of assets) {
+    if (!Number.isFinite(asset.currentlyInvestedEur) || asset.currentlyInvestedEur <= 0) continue;
     for (const { country, weight } of asset.countryWeights) {
-      groups.set(country, (groups.get(country) ?? 0) + asset.contributionEur * weight / 100);
+      groups.set(country, (groups.get(country) ?? 0) + asset.currentlyInvestedEur * weight / 100);
     }
   }
   return [...groups.entries()]
@@ -107,7 +108,6 @@ export function calculatePortfolio(monthly, transactions = []) {
       hasUnpricedSales: false,
       flows: [],
       originalFlows: [],
-      transactionInrRates: [],
       snapshots: [],
     };
     holding.contributionEur += contributionEur;
@@ -155,15 +155,6 @@ export function calculatePortfolio(monthly, transactions = []) {
     const holding = holdings.get(transaction.investment);
     const amountEur = toEur(transaction.amount, transaction.currency, transaction.inrPerEur);
     const originalAmount = transaction.originalAmount ?? transaction.amount;
-    const originalInrPerEur = transaction.originalInrPerEur
-      ?? (transaction.currency === "INR" ? transaction.inrPerEur : null);
-    if (
-      holding?.originalCurrency === "INR"
-      && Number.isFinite(originalInrPerEur)
-      && originalInrPerEur > 0
-    ) {
-      holding.transactionInrRates.push({ date: transaction.date, rate: originalInrPerEur });
-    }
     if (transaction.type === "withdrawal") {
       portfolioFlows.push({ date: transaction.date, amount: amountEur, investment: transaction.investment });
       totalWithdrawals += amountEur;
@@ -250,33 +241,10 @@ export function calculatePortfolio(monthly, transactions = []) {
     });
     const remainingOriginalCostBasis = holding.originalContribution - holding.originalSoldCostBasis;
     const unrealizedProfitOriginal = (latest?.originalValue ?? 0) - remainingOriginalCostBasis;
-    const latestSnapshotInrPerEur = [...holding.snapshots]
-      .filter((snapshot) => Number.isFinite(snapshot.inrPerEur) && snapshot.inrPerEur > 0)
-      .sort((a, b) => b.month.localeCompare(a.month))[0]?.inrPerEur;
-    const latestTransactionInrPerEur = [...holding.transactionInrRates]
-      .sort((a, b) => b.date.localeCompare(a.date))[0]?.rate;
-    const latestInrPerEur = latestSnapshotInrPerEur
-      ?? latestTransactionInrPerEur
-      ?? (holding.originalCurrency === "INR"
-        && holding.originalContribution > 0
-        && holding.contributionEur > 0
-        ? holding.originalContribution / holding.contributionEur
-        : null);
     const latestValuationDate = latest ? monthEndDate(latest.month) : null;
-    const convertProfitEur = (amount) => {
-      if (holding.originalCurrency !== "INR") return amount;
-      if (amount === 0 && !latestInrPerEur) return 0;
-      return toEur(amount, "INR", latestInrPerEur);
-    };
-    const realizedProfitEur = holding.originalCurrency === "INR"
-      ? convertProfitEur(holding.originalRealizedProfit)
-      : holding.realizedProfitEur;
-    const unrealizedProfitEur = holding.originalCurrency === "INR"
-      ? convertProfitEur(unrealizedProfitOriginal)
-      : (latest?.valueEur ?? 0) - (holding.contributionEur - holding.soldCostBasisEur);
-    const dividendsInterestEur = holding.originalCurrency === "INR"
-      ? convertProfitEur(holding.originalDividendsInterest)
-      : holding.dividendsInterestEur;
+    const realizedProfitEur = holding.realizedProfitEur;
+    const unrealizedProfitEur = (latest?.valueEur ?? 0) - (holding.contributionEur - holding.soldCostBasisEur);
+    const dividendsInterestEur = holding.dividendsInterestEur;
     const totalProfitOriginal = holding.originalRealizedProfit + unrealizedProfitOriginal;
     const totalProfitEur = realizedProfitEur + unrealizedProfitEur;
     const currentlyInvestedOriginal = holding.hasUnpricedSales
@@ -284,22 +252,14 @@ export function calculatePortfolio(monthly, transactions = []) {
       : remainingOriginalCostBasis;
     const currentlyInvestedEur = holding.hasUnpricedSales
       ? null
-      : holding.originalCurrency === "INR"
-        ? convertProfitEur(currentlyInvestedOriginal)
-        : holding.contributionEur - holding.soldCostBasisEur;
+      : holding.contributionEur - holding.soldCostBasisEur;
     const externalInvestedOriginal = holding.originalContribution - holding.originalReinvested;
-    const reinvestedEur = holding.originalCurrency === "INR"
-      ? convertProfitEur(holding.originalReinvested)
-      : holding.reinvestedEur;
-    const externalInvestedEur = holding.originalCurrency === "INR"
-      ? convertProfitEur(externalInvestedOriginal)
-      : holding.contributionEur - holding.reinvestedEur;
+    const reinvestedEur = holding.reinvestedEur;
+    const externalInvestedEur = holding.contributionEur - reinvestedEur;
     const absoluteReturnOriginalPct = externalInvestedOriginal === 0
       ? null
       : totalProfitOriginal / externalInvestedOriginal;
-    const absoluteReturnPct = holding.originalCurrency === "INR"
-      ? absoluteReturnOriginalPct
-      : externalInvestedEur === 0 ? null : totalProfitEur / externalInvestedEur;
+    const absoluteReturnPct = externalInvestedEur === 0 ? null : totalProfitEur / externalInvestedEur;
     return {
       investment: holding.investment,
       originalCurrency: holding.originalCurrency,
@@ -318,9 +278,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       externalInvestedOriginal,
       currentlyInvestedEur,
       currentlyInvestedOriginal,
-      remainingCostBasisEur: holding.originalCurrency === "INR"
-        ? convertProfitEur(remainingOriginalCostBasis)
-        : holding.contributionEur - holding.soldCostBasisEur,
+      remainingCostBasisEur: holding.contributionEur - holding.soldCostBasisEur,
       history: assetHistory,
       inrXirr: holding.originalCurrency === "INR"
         ? calculateXirr([

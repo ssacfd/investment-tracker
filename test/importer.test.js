@@ -317,6 +317,28 @@ test("imports a sparse Profits_Reinvested sheet and defaults absent months to ze
   assert.equal(indiaFund.hasValue, false);
 });
 
+test("converts reinvested purchase portions at the Summary_Invested exchange rate", () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-01", inrAmounts: [9000], rate: 90 },
+  ], { eur: [], inr: ["India ETF"] }), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-01", inrAmounts: [12000], rate: 120 },
+  ], { eur: [], inr: ["India ETF"] }), "Current_Value");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-01", inrAmounts: [4500], rate: 75 },
+  ], { eur: [], inr: ["India ETF"] }), "Profits_Reinvested");
+
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  const [asset] = calculatePortfolio(data.monthly).assets;
+
+  assert.equal(data.monthly[0].contribution, 100);
+  assert.equal(data.monthly[0].reinvestedContribution, 50);
+  assert.equal(asset.externalInvestedOriginal, 4500);
+  assert.equal(asset.externalInvestedEur, 50);
+  assert.equal(asset.reinvestedEur, 50);
+});
+
 test("rejects reinvested amounts above the matching monthly investment", () => {
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, matrixSheet([
@@ -375,7 +397,6 @@ test("imports optional monthly sale proceeds and cost basis", () => {
       originalCurrency: "INR",
       currency: "EUR",
       inrPerEur: 1,
-      originalInrPerEur: 90,
       costBasis: 16.666666666666668,
       originalCostBasis: 1500,
     },
@@ -410,7 +431,6 @@ test("imports positive income and negative fees and includes them in returns", (
       originalCurrency: "INR",
       currency: "EUR",
       inrPerEur: 1,
-      originalInrPerEur: 90,
       costBasis: null,
     },
   ]);
@@ -470,7 +490,7 @@ test("rejects events after an investment's latest current-value snapshot", () =>
   );
 });
 
-test("preserves the INR exchange rate for income events with zero-valued holdings", () => {
+test("converts INR income using its event rate for zero-valued holdings", () => {
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, matrixSheet([
     { month: "2025-01", inrAmounts: [0], rate: "" },
@@ -485,7 +505,6 @@ test("preserves the INR exchange rate for income events with zero-valued holding
   const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
   const result = calculatePortfolio(data.monthly, data.transactions);
 
-  assert.equal(data.transactions[0].originalInrPerEur, 90);
   assert.equal(result.assets[0].realizedProfitOriginal, 90);
   assert.equal(result.assets[0].realizedProfitEur, 1);
 });

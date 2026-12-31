@@ -483,7 +483,7 @@ function countryAllocation(assets) {
     return segment;
   }).join("");
   const legend = entries.map(({ country, amountEur }, index) => `<div class="legend-row"><span class="legend-name"><i style="--swatch:${COLORS[index % COLORS.length]}"></i>${escapeHtml(country)}</span><strong>${percent(amountEur / total)}</strong></div>`).join("");
-  return `<div class="allocation"><svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Portfolio allocation by invested value across countries">${segments}<text x="70" y="67" text-anchor="middle" class="donut-value">${money(total)}</text><text x="70" y="84" text-anchor="middle" class="donut-label">TOTAL INVESTED</text></svg><div class="legend">${legend}</div></div>`;
+  return `<div class="allocation"><svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Portfolio allocation by currently invested cost basis across countries">${segments}<text x="70" y="67" text-anchor="middle" class="donut-value">${money(total)}</text><text x="70" y="84" text-anchor="middle" class="donut-label">CURRENTLY INVESTED</text></svg><div class="legend">${legend}</div></div>`;
 }
 
 function assetRows(assets) {
@@ -671,7 +671,7 @@ function render() {
             ${lineChart(metrics.history)}
             <div class="chart-legend"><span><i class="legend-value"></i> Portfolio value</span><span><i class="legend-contributions"></i> Cumulative contributions</span><span><i class="legend-xirr"></i> Portfolio XIRR</span></div>
           </article>
-          <article class="panel allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Country allocation</h2></div><span class="subtle-label">BY INVESTED VALUE</span></div>${countryAllocation(metrics.assets)}</article>
+          <article class="panel allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Country allocation</h2></div><span class="subtle-label">BY CURRENTLY INVESTED</span></div>${countryAllocation(metrics.assets)}</article>
         </section>
 
         <section class="panel investments-panel">

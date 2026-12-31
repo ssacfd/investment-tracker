@@ -466,7 +466,7 @@ function parseWideWorkbook(workbook) {
         ? eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur)
         : 0;
       const reinvestedContributionEur = reinvestedRow
-        ? eurAmount(reinvestedAmount, investment.currency, reinvestedRow.inrPerEur)
+        ? eurAmount(reinvestedAmount, investment.currency, investedRow?.inrPerEur)
         : 0;
       const {
         weights: countryWeights,
@@ -520,7 +520,7 @@ function parseWideWorkbook(workbook) {
         investment: name,
         contribution: eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur),
         reinvestedContribution: reinvestedRow
-          ? eurAmount(reinvestedAmount, investment.currency, reinvestedRow.inrPerEur)
+          ? eurAmount(reinvestedAmount, investment.currency, investedRow.inrPerEur)
           : 0,
         originalCurrency: investment.currency,
         originalContribution: contributionAmount,
@@ -575,7 +575,6 @@ function parseWideWorkbook(workbook) {
           originalCurrency: investment.currency,
           currency: "EUR",
           inrPerEur: 1,
-          ...(investment.currency === "INR" ? { originalInrPerEur: row.inrPerEur } : {}),
           costBasis: costBasisRow?.entered.has(investment.key)
             ? eurAmount(costBasis, investment.currency, costBasisRow.inrPerEur)
             : null,
@@ -600,7 +599,6 @@ function parseWideWorkbook(workbook) {
           originalCurrency: investment.currency,
           currency: "EUR",
           inrPerEur: 1,
-          ...(investment.currency === "INR" ? { originalInrPerEur: row.inrPerEur } : {}),
           costBasis: null,
         });
       }
@@ -661,7 +659,7 @@ export function downloadTemplate() {
     "A column named Cash is excluded from investment performance calculations and shown separately using the latest Current_Value balance.",
     "INR investments are shown in the dashboard table as both their original INR amounts and EUR equivalents.",
     "Summary_Invested contains all purchases for the month, including reinvested purchases, not cumulative totals. Current_Value contains that month's holding values.",
-    "Profits_Reinvested marks only the profit portion included in each investment's Summary_Invested purchases. It may contain only months when profit is reinvested; missing months count as zero. Use the same investment columns and currency as Summary_Invested.",
+    "Profits_Reinvested marks only the profit portion included in each investment's Summary_Invested purchases. It may contain only months when profit is reinvested; missing months count as zero. Use the same investment columns and currency as Summary_Invested; EUR cost basis for reinvested purchases uses the matching Summary_Invested row's exchange rate.",
     "Profits_Reinvested is not compared with withdrawls or sale proceeds and does not change XIRR. Each amount cannot exceed the matching Summary_Invested purchase.",
     "In withdrawls, enter the full sale proceeds for each investment in the month it was sold.",
     "In Sale_Cost_Basis, enter the original cost of the part sold, in the same currency as that investment's column.",

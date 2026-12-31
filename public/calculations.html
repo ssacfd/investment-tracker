@@ -54,9 +54,9 @@
         <h2>Currency conversion and cash</h2>
         <ul>
           <li>EUR is the reporting currency. For each INR cell, the exchange rate in that same sheet row is used: <code>EUR amount = INR amount ÷ INR per EUR</code>. EUR values are unchanged.</li>
-          <li>The table shows EUR equivalents first and original INR values below them for INR investments. EUR total invested is the sum of contributions converted at each contribution row’s rate; current value uses the latest valuation row’s rate.</li>
-          <li>INR profit components are calculated from original INR amounts first, then converted to EUR at the latest available valuation exchange rate. Absolute return is a ratio, so it is the same in both currencies. INR and EUR XIRR can differ because each uses its own dated cash flows.</li>
-          <li>Own-money-invested and profit-reinvested amounts for INR holdings are calculated in INR first, then converted to EUR at the latest available valuation exchange rate.</li>
+          <li>The table shows EUR equivalents first and original INR values below them for INR investments. EUR invested cost basis uses each purchase row’s exchange rate; current value uses the latest valuation row’s rate.</li>
+          <li>For INR holdings, own-money invested and currently invested EUR amounts use the EUR cost basis of the purchases and reinvested portions, less sold cost basis converted at its recorded event rate. If the INR amounts match, these EUR cost-basis amounts match too. Currency movement is reflected in the latest EUR current value and therefore in EUR unrealised profit.</li>
+          <li>INR profit is calculated from original INR amounts. EUR realised profit uses the sale proceeds, sale cost basis, income, and fees converted at their recorded event rates; EUR unrealised profit is latest EUR current value minus remaining EUR cost basis. EUR and INR absolute returns can differ because the EUR return includes currency movement.</li>
           <li>A column named <code>Cash</code> is excluded from investment totals, profit, XIRR, charts, transactions, and country allocation. Its latest <code>Current_Value</code> balance is shown separately as cash in EUR, using that row’s exchange rate if denominated in INR.</li>
         </ul>
       </section>
@@ -66,8 +66,8 @@
         <ul>
           <li><strong>Total invested:</strong> add the monthly purchases for an investment from <code>Summary_Invested</code>, including any profit reinvested. This is not a cumulative workbook balance.</li>
           <li><strong>Profit reinvested:</strong> optional <code>Profits_Reinvested</code> entries identify only the profit portion included in a purchase. Only event months are needed; missing months count as zero. Each amount must not exceed the matching <code>Summary_Invested</code> purchase.</li>
-          <li><strong>Own money invested:</strong> <code>total invested − profit reinvested</code>. This breakdown does not compare the amounts with sales or withdrawals.</li>
-          <li><strong>Currently invested:</strong> total invested minus the cost basis of sold units. For INR investments, calculate the remaining basis in INR before converting it to EUR at the latest available valuation rate. If a sale has no cost basis, currently invested is unavailable for that investment and the portfolio summary.</li>
+          <li><strong>Own money invested:</strong> <code>total invested − profit reinvested</code>. Both amounts are in the purchase currency and translated to EUR using purchase-row rates, so their EUR difference remains a cost-basis amount. This breakdown does not compare the amounts with sales or withdrawals.</li>
+          <li><strong>Currently invested:</strong> total invested minus the cost basis of sold units. EUR cost basis uses recorded purchase and sale-cost-basis event rates, not the latest valuation rate. If a sale has no cost basis, currently invested is unavailable for that investment and the portfolio summary.</li>
           <li><strong>Current value:</strong> use that investment’s latest available snapshot in <code>Current_Value</code>. Portfolio current value is the sum of each investment’s latest snapshot; cash is excluded.</li>
           <li>A missing <code>Current_Value</code> row for a contribution month does not create a valuation for that month. Optional event sheets may contain only event months and do not need matching valuation rows, but each sale, withdrawal, income, or fee must be on or before that investment's latest <code>Current_Value</code> snapshot.</li>
           <li>In investment details, <strong>cumulative invested</strong> is the running total of monthly contributions through each month, in EUR. The history is displayed newest-first.</li>
@@ -79,10 +79,10 @@
         <p>The columns are total invested, own money invested, profit reinvested, currently invested, current value, realised, unrealised, dividends / interests, total profit, absolute return, and XIRR.</p>
         <ul>
           <li><strong>Realised:</strong> add each sale’s proceeds minus the entered cost basis for the portion sold, signed fees, dividends, and interest. Fees are negative entries in <code>Income_Fees</code>; dividends and interest are positive entries.</li>
-          <li><strong>Unrealised:</strong> latest current value minus remaining cost basis. <code>Remaining cost basis = total invested − sold cost basis</code>.</li>
+          <li><strong>Unrealised:</strong> latest current value minus remaining cost basis. <code>Remaining cost basis = total invested − sold cost basis</code>. For INR holdings, latest current value is converted at the latest valuation rate while EUR cost basis remains at its recorded purchase/event rates, so this amount includes FX movement.</li>
           <li><strong>Dividends / interests:</strong> sum positive dividend and interest entries from <code>Income_Fees</code>. This column is a breakdown of the amounts already included in realised profit.</li>
           <li><strong>Total profit:</strong> <code>realised + unrealised</code>.</li>
-          <li><strong>Absolute return:</strong> <code>total profit ÷ own money invested</code>, where <code>own money invested = total invested − profit reinvested</code>. This shows cumulative profit relative to purchases not marked as funded by reinvested profit; it is not annualised and does not account for the timing of deposits or withdrawals. It is unavailable when own money invested is zero.</li>
+          <li><strong>Absolute return:</strong> <code>total profit ÷ own money invested</code>, where <code>own money invested = total invested − profit reinvested</code>. This shows cumulative profit relative to purchases not marked as funded by reinvested profit; it is not annualised and does not account for the timing of deposits or withdrawals. EUR and INR percentages can differ because EUR profit includes exchange-rate movement. It is unavailable when own money invested is zero.</li>
           <li>If a sale has no cost basis, the sale’s gain cannot be determined, so realised, unrealised, total profit, and absolute return are unavailable for that investment. Sale proceeds still count as positive cash flows for XIRR.</li>
         </ul>
       </section>
@@ -103,7 +103,7 @@
 
       <section>
         <h2>Country allocation</h2>
-        <p>Country allocation is based on invested contributions, not current value. For each investment, its invested amount is multiplied by each country’s estimated benchmark weight; amounts are then summed by country. INR-denominated holdings are attributed to India and S&amp;P 500 to the United States. MSCI benchmark weights are estimates and may not match a specific fund’s live holdings.</p>
+        <p>Country allocation is based on currently invested cost basis (total purchase basis minus the cost basis of sold units), not current market value. For each investment, its currently invested amount is multiplied by each country’s estimated benchmark weight; amounts are then summed by country. Investments with unavailable cost basis, such as a sale missing its cost basis, are omitted. INR-denominated holdings are attributed to India and S&amp;P 500 to the United States. MSCI benchmark weights are estimates and may not match a specific fund’s live holdings.</p>
       </section>
 
       <p class="note">Calculations do not account for taxes, unrecorded fees, or detailed tax-lot accounting. Enter fees in the optional <code>Income_Fees</code> sheet to include them. XIRR can be unavailable when the available cash flows do not define a valid rate. Benchmark comparison is not currently included.</p>
