@@ -283,9 +283,9 @@ export function calculatePortfolio(monthly, transactions = []) {
     const absoluteReturnOriginalPct = externalInvestedOriginal === 0
       ? null
       : totalProfitOriginal / externalInvestedOriginal;
-    const absoluteReturnPct = externalInvestedEur === 0
-      ? null
-      : totalProfitEur / externalInvestedEur;
+    const absoluteReturnPct = holding.originalCurrency === "INR"
+      ? absoluteReturnOriginalPct
+      : externalInvestedEur === 0 ? null : totalProfitEur / externalInvestedEur;
     return {
       investment: holding.investment,
       originalCurrency: holding.originalCurrency,

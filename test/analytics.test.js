@@ -104,14 +104,14 @@ test("absolute return uses own money invested after profit reinvestment", () => 
     {
       month: "2025-01",
       investment: "India fund",
-      contribution: 100,
-      reinvestedContribution: 20,
-      originalReinvestedContribution: 2000,
-      value: 120,
+      contribution: 4,
+      reinvestedContribution: 10 / 7,
+      originalReinvestedContribution: 10,
+      value: 29 / 7,
       originalCurrency: "INR",
-      originalContribution: 10000,
-      originalValue: 12000,
-      originalInrPerEur: 100,
+      originalContribution: 28,
+      originalValue: 29,
+      originalInrPerEur: 7,
       currency: "EUR",
       inrPerEur: 1,
     },
@@ -122,10 +122,10 @@ test("absolute return uses own money invested after profit reinvestment", () => 
   assert.equal(euroFund.externalInvestedEur, 80);
   assert.equal(euroFund.totalProfitEur, 20);
   assert.equal(euroFund.absoluteReturnPct, 0.25);
-  assert.equal(indiaFund.externalInvestedOriginal, 8000);
-  assert.equal(indiaFund.totalProfitOriginal, 2000);
-  assert.equal(indiaFund.absoluteReturnOriginalPct, 0.25);
-  assert.equal(indiaFund.absoluteReturnPct, 0.25);
+  assert.equal(indiaFund.externalInvestedOriginal, 18);
+  assert.equal(indiaFund.totalProfitOriginal, 1);
+  assert.equal(indiaFund.absoluteReturnOriginalPct, 1 / 18);
+  assert.equal(indiaFund.absoluteReturnPct, indiaFund.absoluteReturnOriginalPct);
 });
 
 test("profit-reinvested amounts are not compared with sale proceeds", () => {
