@@ -73,6 +73,7 @@ export function calculatePortfolio(monthly, transactions = []) {
   let totalContributions = 0;
   let totalWithdrawals = 0;
   let realizedProfit = 0;
+  let dividendsInterestProfit = 0;
   let hasUnpricedSales = false;
 
   for (const row of monthly) {
@@ -87,6 +88,8 @@ export function calculatePortfolio(monthly, transactions = []) {
       contributionEur: 0,
       realizedProfitEur: 0,
       originalRealizedProfit: 0,
+      dividendsInterestEur: 0,
+      originalDividendsInterest: 0,
       soldCostBasisEur: 0,
       originalSoldCostBasis: 0,
       hasUnpricedSales: false,
@@ -139,10 +142,16 @@ export function calculatePortfolio(monthly, transactions = []) {
 
     portfolioFlows.push({ date: transaction.date, amount: amountEur });
     if (transaction.type === "income" || transaction.type === "fee") {
-      realizedProfit += amountEur;
+      if (transaction.type === "income") dividendsInterestProfit += amountEur;
+      else realizedProfit += amountEur;
       if (holding) {
-        holding.realizedProfitEur += amountEur;
-        holding.originalRealizedProfit += originalAmount;
+        if (transaction.type === "income") {
+          holding.dividendsInterestEur += amountEur;
+          holding.originalDividendsInterest += originalAmount;
+        } else {
+          holding.realizedProfitEur += amountEur;
+          holding.originalRealizedProfit += originalAmount;
+        }
         holding.flows.push({ date: transaction.date, amount: amountEur });
         holding.originalFlows.push({ date: transaction.date, amount: originalAmount });
       }
@@ -230,18 +239,26 @@ export function calculatePortfolio(monthly, transactions = []) {
           ...(latest ? [{ date: monthEndDate(latest.month), amount: latest.originalValue }] : []),
         ])
         : null,
+      dividendsInterestOriginal: holding.originalDividendsInterest,
+      dividendsInterestEur: holding.dividendsInterestEur,
       realizedProfitOriginal: holding.hasUnpricedSales ? null : holding.originalRealizedProfit,
       unrealizedProfitOriginal: holding.hasUnpricedSales ? null : unrealizedProfitOriginal,
-      totalProfitOriginal: holding.hasUnpricedSales ? null : holding.originalRealizedProfit + unrealizedProfitOriginal,
+      totalProfitOriginal: holding.hasUnpricedSales
+        ? null
+        : holding.originalRealizedProfit + holding.originalDividendsInterest + unrealizedProfitOriginal,
       absoluteReturnOriginalPct: holding.hasUnpricedSales || holding.originalContribution === 0
         ? null
-        : (holding.originalRealizedProfit + unrealizedProfitOriginal) / holding.originalContribution,
+        : (holding.originalRealizedProfit + holding.originalDividendsInterest + unrealizedProfitOriginal)
+          / holding.originalContribution,
       realizedProfitEur: holding.hasUnpricedSales ? null : holding.realizedProfitEur,
       unrealizedProfitEur: holding.hasUnpricedSales ? null : unrealizedProfitEur,
-      totalProfitEur: holding.hasUnpricedSales ? null : holding.realizedProfitEur + unrealizedProfitEur,
+      totalProfitEur: holding.hasUnpricedSales
+        ? null
+        : holding.realizedProfitEur + holding.dividendsInterestEur + unrealizedProfitEur,
       absoluteReturnPct: holding.hasUnpricedSales || holding.contributionEur === 0
         ? null
-        : (holding.realizedProfitEur + unrealizedProfitEur) / holding.contributionEur,
+        : (holding.realizedProfitEur + holding.dividendsInterestEur + unrealizedProfitEur)
+          / holding.contributionEur,
       profitAvailable: !holding.hasUnpricedSales,
       xirr: calculateXirr([
         ...holding.flows,
@@ -312,7 +329,7 @@ export function calculatePortfolio(monthly, transactions = []) {
     totalWithdrawalsEur: totalWithdrawals,
     realizedProfitEur: canCalculateProfit ? realizedProfit : null,
     unrealizedProfitEur,
-    totalProfitEur: canCalculateProfit ? realizedProfit + unrealizedProfitEur : null,
+    totalProfitEur: canCalculateProfit ? realizedProfit + dividendsInterestProfit + unrealizedProfitEur : null,
     portfolioXirr,
     inrPortfolioXirr,
     inrPortfolioEurXirr,

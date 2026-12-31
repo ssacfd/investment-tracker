@@ -43,60 +43,63 @@
   <body>
     <main class="page">
       <header>
-        <a class="brand" href="/">PORTFOLIO / PRIVATE TRACKER</a>
-        <a class="back" href="/">Back to portfolio</a>
+        <a class="brand" href="./">PORTFOLIO / PRIVATE TRACKER</a>
+        <a class="back" href="./">Back to portfolio</a>
       </header>
       <p class="eyebrow">CALCULATION NOTES</p>
       <h1>How your portfolio numbers are calculated</h1>
-      <p class="intro">The dashboard summarizes monthly contributions, current-value snapshots, exchange rates, and optional income, fee, and sale details in your workbook. Values are estimates for personal tracking, not investment or tax advice.</p>
+      <p class="intro">This page explains how the tracker turns workbook rows into the investment table, summary cards, charts, returns, and country allocation. Values are estimates for personal tracking, not investment or tax advice.</p>
 
       <section>
         <h2>Currency conversion and cash</h2>
         <ul>
-          <li>EUR is the reporting currency. Each INR amount is converted using that sheet row’s exchange rate: <code>EUR = INR ÷ INR per EUR</code>.</li>
-          <li>A column named <code>Cash</code> is kept out of investment totals, charts, profit, XIRR, transactions, and country allocation. Its latest <code>Current_Value</code> balance is shown separately as a EUR cash balance.</li>
-          <li>INR investments show original INR invested/current values and returns above their EUR equivalents in the same table row.</li>
-          <li>Profit, absolute return, and XIRR are shown separately in each currency, using that currency’s contributions, values, and cash flows.</li>
+          <li>EUR is the reporting currency. For each INR cell, the exchange rate in that same sheet row is used: <code>EUR amount = INR amount ÷ INR per EUR</code>. EUR values are unchanged.</li>
+          <li>The table shows EUR equivalents first and original INR values below them for INR investments. Profit and return figures are calculated independently from the original INR cash flows and amounts; the EUR figures use converted amounts.</li>
+          <li>A column named <code>Cash</code> is excluded from investment totals, profit, XIRR, charts, transactions, and country allocation. Its latest <code>Current_Value</code> balance is shown separately as cash in EUR, using that row’s exchange rate if denominated in INR.</li>
         </ul>
       </section>
 
       <section>
         <h2>Portfolio value and invested amount</h2>
         <ul>
-          <li><strong>Current investment value:</strong> the sum of each investment’s latest available <code>Current_Value</code> snapshot, converted to EUR. Cash is excluded.</li>
-          <li><strong>Total invested:</strong> the sum of monthly new contributions from <code>Summary_Invested</code>, converted row by row to EUR. It is not a cumulative workbook balance.</li>
-          <li>The history chart includes contribution months even when no matching current-value snapshot exists. Those months show no portfolio valuation.</li>
-          <li>The performance chart begins with portfolio totals and lets you select multiple investments and show or hide invested value, current value, and XIRR series.</li>
-          <li>Investment detail history is newest-first. <strong>Cumulative invested</strong> is the running sum of that investment’s monthly contributions through the displayed month, in EUR.</li>
+          <li><strong>Total invested:</strong> add the monthly new contributions for an investment from <code>Summary_Invested</code>. This is not a cumulative workbook balance.</li>
+          <li><strong>Current value:</strong> use that investment’s latest available snapshot in <code>Current_Value</code>. Portfolio current value is the sum of each investment’s latest snapshot; cash is excluded.</li>
+          <li>A missing <code>Current_Value</code> row for a contribution month does not create a valuation for that month. Optional event sheets (<code>withdrawls</code>, <code>Sale_Cost_Basis</code>, and <code>Income_Fees</code>) may contain only months with events and do not need matching valuation rows.</li>
+          <li>In investment details, <strong>cumulative invested</strong> is the running total of monthly contributions through each month, in EUR. The history is displayed newest-first.</li>
         </ul>
       </section>
 
       <section>
-        <h2>Profit and absolute return</h2>
+        <h2>Investment table: profit and absolute return</h2>
+        <p>The columns are total invested, current value, realised, unrealised, dividends / interests, total profit, absolute return, and XIRR.</p>
         <ul>
-          <li><strong>Realised profit:</strong> sale proceeds minus the cost basis entered for the portion sold, plus recorded dividends/interest and signed fees.</li>
-          <li><strong>Unrealised profit:</strong> latest value minus remaining cost basis; remaining cost basis is total contributions minus recorded sold cost basis.</li>
-          <li><strong>Total profit:</strong> realised profit plus unrealised profit.</li>
-          <li><strong>Absolute return:</strong> total profit divided by total contributions. It is a cumulative percentage, not an annualised return.</li>
-          <li>Positive dividends and interest increase realised profit; negative fees reduce it. They are also included as signed cash flows in XIRR.</li>
-          <li>If a sale has no cost basis, profit values are unavailable because the gain cannot be determined. Sale proceeds still count as positive cash flows for XIRR.</li>
+          <li><strong>Realised:</strong> add each sale’s proceeds minus the entered cost basis for the portion sold, then add signed fees. Fees are negative entries in <code>Income_Fees</code>. This table column excludes dividends and interest.</li>
+          <li><strong>Unrealised:</strong> latest current value minus remaining cost basis. <code>Remaining cost basis = total invested − sold cost basis</code>.</li>
+          <li><strong>Dividends / interests:</strong> sum positive dividend and interest entries from <code>Income_Fees</code>. They are shown separately from realised and still contribute to total profit.</li>
+          <li><strong>Total profit:</strong> <code>realised + unrealised + dividends / interests</code>.</li>
+          <li><strong>Absolute return:</strong> <code>total profit ÷ total invested</code>. It is a cumulative percentage, not an annualised rate. It is unavailable when total invested is zero.</li>
+          <li>If a sale has no cost basis, the sale’s gain cannot be determined, so realised, unrealised, total profit, and absolute return are unavailable for that investment. Sale proceeds still count as positive cash flows for XIRR.</li>
         </ul>
       </section>
 
       <section>
-        <h2>XIRR and the performance chart</h2>
-        <p>XIRR is the annualised money-weighted return that solves <code>Σ cash flow ÷ (1 + rate)<sup>years</sup> = 0</code>. Monthly contributions are treated as cash outflows dated on the 15th. Sale proceeds, withdrawals, and positive income are inflows; fees are negative cash flows. These sheet-based cash flows are dated at month-end. The portfolio’s value at the end of the latest valuation month is added as the final inflow.</p>
-        <p>The overview chart combines total portfolio current value, cumulative contributions, and XIRR across all investments. A separate interactive chart below the investment table starts with those same portfolio totals and allows selected investments to be compared. It uses a responsive, full-timeline layout with the same readable axes as the overview chart and no zoom control. The chart recalculates portfolio XIRR at each month-end using cash flows through that date and that month’s portfolio value. EUR value and cumulative contributions use the left axis; XIRR uses the percentage axis on the right. Months without a current-value snapshot have no XIRR point.</p>
-        <p>For INR investments, the summary also shows XIRR calculated in INR, XIRR calculated in EUR, and their difference in percentage points as an FX-effect comparison. This difference is an indicative comparison, not a formal return attribution.</p>
-        <p>Chart lines can be toggled in the legend. Hover or use arrow keys to inspect values. Each investment detail view uses the same full-timeline chart style and includes its invested, current-value, and EUR XIRR series.</p>
+        <h2>XIRR and the performance charts</h2>
+        <p>XIRR is the annualised money-weighted rate <code>r</code> that makes the dated cash flows’ net present value zero: <code>Σ amount ÷ (1 + r)<sup>days / 365</sup> = 0</code>. The app solves for the rate numerically. It returns no value if there is not at least one positive and one negative cash flow, or if a valid rate cannot be found.</p>
+        <ul>
+          <li>Monthly contributions are negative cash flows dated on the 15th of the month.</li>
+          <li>Sale proceeds, withdrawals, dividends, and interest are positive cash flows; fees are negative cash flows. Optional-sheet events are dated at the end of their month.</li>
+          <li>For a portfolio or investment’s final XIRR, the latest current-value snapshot is added as a positive cash flow on that month’s last day. For chart history, each month’s XIRR uses only cash flows through that month and that month’s current value; without a snapshot, that month has no XIRR point.</li>
+          <li>INR investments have both an original-currency XIRR and an EUR-converted XIRR. The summary’s FX effect is the EUR XIRR minus the INR XIRR, in percentage points; it is indicative, not a formal return attribution.</li>
+        </ul>
+        <p>The overview chart plots portfolio current value, cumulative contributions, and XIRR. The comparison chart starts with those portfolio series and can add selected investments. Value and contributions use the left EUR axis; XIRR uses the right percentage axis. Per-investment charts show invested-to-date, current value, and XIRR. Legends toggle series; hover or use arrow keys to inspect a month.</p>
       </section>
 
       <section>
         <h2>Country allocation</h2>
-        <p>Country allocation uses invested contributions, distributed by estimated country weights for recognized indexes. INR-denominated holdings are attributed to India; S&amp;P 500 is attributed to the United States. MSCI benchmark weights are estimates and may not match the live holdings of a specific fund.</p>
+        <p>Country allocation is based on invested contributions, not current value. For each investment, its invested amount is multiplied by each country’s estimated benchmark weight; amounts are then summed by country. INR-denominated holdings are attributed to India and S&amp;P 500 to the United States. MSCI benchmark weights are estimates and may not match a specific fund’s live holdings.</p>
       </section>
 
-      <p class="note">Calculations do not account for taxes, unrecorded fees, or detailed tax-lot accounting. Enter fees in the optional Income_Fees sheet to include them. XIRR can be unavailable when the available cash flows do not define a valid rate. Benchmark comparison is not currently included.</p>
+      <p class="note">Calculations do not account for taxes, unrecorded fees, or detailed tax-lot accounting. Enter fees in the optional <code>Income_Fees</code> sheet to include them. XIRR can be unavailable when the available cash flows do not define a valid rate. Benchmark comparison is not currently included.</p>
     </main>
   </body>
 </html>

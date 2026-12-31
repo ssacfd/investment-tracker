@@ -472,30 +472,34 @@ function countryAllocation(assets) {
 }
 
 function assetRows(assets) {
-  if (!assets.length) return '<tr><td colspan="7" class="table-empty">Import a workbook to see your investments.</td></tr>';
+  if (!assets.length) return '<tr><td colspan="9" class="table-empty">Import a workbook to see your investments.</td></tr>';
   return assets.map((asset, index) => {
     const investmentName = escapeHtml(asset.investment);
     const country = escapeHtml(asset.country);
     const rank = String(index + 1).padStart(2, "0");
     const currencyStack = (eur, inr, eurClass = "", inrClass = "") => `<span class="currency-stack"><span class="currency-stack-primary ${eurClass}"><small>EUR</small>${eur}</span><span class="currency-stack-secondary ${inrClass}"><small>INR</small>${inr}</span></span>`;
-    const eurRow = `<tr>
+    const eurRow = `<tr class="eur-investment-row">
       <td><span class="rank">${asset.originalCurrency === "INR" ? "&nbsp;" : rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details in EUR">${investmentName}</button><span class="asset-country">${asset.originalCurrency === "INR" ? `EUR equivalent · ${country}` : country}</span></td>
       <td>${money(asset.contributionEur)}</td>
       <td>${money(asset.valueEur)}</td>
+      <td class="${signedClass(asset.realizedProfitEur)}">${displayMoney(asset.realizedProfitEur)}</td>
+      <td class="${signedClass(asset.unrealizedProfitEur)}">${displayMoney(asset.unrealizedProfitEur)}</td>
+      <td class="${signedClass(asset.dividendsInterestEur)}">${displayMoney(asset.dividendsInterestEur)}</td>
       <td class="${signedClass(asset.totalProfitEur)}">${displayMoney(asset.totalProfitEur)}</td>
       <td class="${signedClass(asset.absoluteReturnPct)}">${percent(asset.absoluteReturnPct)}</td>
       <td class="${signedClass(asset.xirr ?? 0)}">${percent(asset.xirr)}</td>
-      <td class="${signedClass(asset.realizedProfitEur)}">${displayMoney(asset.realizedProfitEur)}</td>
     </tr>`;
     if (asset.originalCurrency !== "INR") return eurRow;
     return `<tr class="inr-investment-row">
       <td><span class="rank">${rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details">${investmentName}</button><span class="asset-country">EUR equivalent above · INR below · ${country}</span></td>
       <td>${currencyStack(money(asset.contributionEur), moneyInr(asset.originalContribution))}</td>
       <td>${currencyStack(money(asset.valueEur), moneyInr(asset.originalValue))}</td>
+      <td>${currencyStack(displayMoney(asset.realizedProfitEur), asset.realizedProfitOriginal == null ? "—" : moneyInr(asset.realizedProfitOriginal), signedClass(asset.realizedProfitEur), signedClass(asset.realizedProfitOriginal))}</td>
+      <td>${currencyStack(displayMoney(asset.unrealizedProfitEur), asset.unrealizedProfitOriginal == null ? "—" : moneyInr(asset.unrealizedProfitOriginal), signedClass(asset.unrealizedProfitEur), signedClass(asset.unrealizedProfitOriginal))}</td>
+      <td>${currencyStack(displayMoney(asset.dividendsInterestEur), moneyInr(asset.dividendsInterestOriginal), signedClass(asset.dividendsInterestEur), signedClass(asset.dividendsInterestOriginal))}</td>
       <td>${currencyStack(displayMoney(asset.totalProfitEur), asset.totalProfitOriginal == null ? "—" : moneyInr(asset.totalProfitOriginal), signedClass(asset.totalProfitEur), signedClass(asset.totalProfitOriginal))}</td>
       <td>${currencyStack(percent(asset.absoluteReturnPct), percent(asset.absoluteReturnOriginalPct), signedClass(asset.absoluteReturnPct), signedClass(asset.absoluteReturnOriginalPct))}</td>
       <td>${currencyStack(percent(asset.xirr), percent(asset.inrXirr), signedClass(asset.xirr), signedClass(asset.inrXirr))}</td>
-      <td>${currencyStack(displayMoney(asset.realizedProfitEur), asset.realizedProfitOriginal == null ? "—" : moneyInr(asset.realizedProfitOriginal), signedClass(asset.realizedProfitEur), signedClass(asset.realizedProfitOriginal))}</td>
     </tr>`;
   }).join("");
 }
@@ -622,7 +626,7 @@ function render() {
           <article class="metric-card"><div class="metric-label">CASH BALANCE</div><div class="metric-value">${money(portfolio.cashBalanceEur ?? 0)}</div><div class="metric-foot">Latest Current_Value snapshot · EUR</div></article>
           <article class="metric-card"><div class="metric-label">TOTAL INVESTED</div><div class="metric-value">${money(metrics.totalContributionsEur)}</div><div class="metric-foot">Sum of monthly contributions · EUR</div></article>
           <article class="metric-card"><div class="metric-label">UNREALISED PROFIT</div><div class="metric-value ${signedClass(metrics.unrealizedProfitEur)}">${displayMoney(metrics.unrealizedProfitEur)}</div><div class="metric-foot">${metrics.unrealizedProfitEur == null ? "Add sale cost basis to calculate profit" : "On current holdings"}</div></article>
-          <article class="metric-card"><div class="metric-label">REALISED PROFIT</div><div class="metric-value ${signedClass(metrics.realizedProfitEur)}">${displayMoney(metrics.realizedProfitEur)}</div><div class="metric-foot">${metrics.realizedProfitEur == null ? "Add sale cost basis to calculate profit" : "Recorded sales · cost basis provided"}</div></article>
+          <article class="metric-card"><div class="metric-label">REALISED PROFIT</div><div class="metric-value ${signedClass(metrics.realizedProfitEur)}">${displayMoney(metrics.realizedProfitEur)}</div><div class="metric-foot">${metrics.realizedProfitEur == null ? "Add sale cost basis to calculate profit" : "Sale profit + fees · excludes dividends / interest"}</div></article>
           <article class="metric-card"><div class="metric-label">PORTFOLIO XIRR</div><div class="metric-value">${percent(metrics.portfolioXirr)}</div><div class="metric-foot">Annualised · contributions dated mid-month</div></article>
           <article class="metric-card"><div class="metric-label">INR INVESTMENTS XIRR</div><div class="metric-value">${percent(metrics.inrPortfolioXirr)}</div><div class="metric-foot">EUR XIRR ${percent(metrics.inrPortfolioEurXirr)} · FX effect ${metrics.inrFxImpact == null ? "—" : `${(metrics.inrFxImpact * 100).toFixed(1)} pp`}</div></article>
         </section>
@@ -636,17 +640,17 @@ function render() {
         </section>
 
         <section class="panel investments-panel">
-          <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Absolute return is total profit divided by total amount invested. Select an investment for history and country exposure.</p></div>
-            ${hasInvestments ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>REALIZED + UNREALIZED</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
+          <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Total profit = realised + unrealised + dividends / interest. Absolute return divides total profit by total invested.</p></div>
+            ${hasInvestments ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
-          <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th><th>INVESTED</th><th>CURRENT VALUE</th><th>TOTAL PROFIT</th><th>ABS. RETURN</th><th>XIRR</th><th>REALISED</th></tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th><th>TOTAL INVESTED</th><th>CURRENT VALUE</th><th>REALISED</th><th>UNREALISED</th><th>DIVIDENDS / INTERESTS</th><th>TOTAL PROFIT</th><th>ABSOLUTE RETURN</th><th>XIRR</th></tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
         </section>
 
         <section class="panel performance-panel additional-performance-panel"><div class="panel-heading"><div><p class="eyebrow">INVESTMENT COMPARISON</p><h2>Portfolio and selected investments</h2><p class="section-copy">${escapeHtml(chartSelectionDescription)}</p></div><span class="period-pill">${metrics.history.length ? `${metrics.history.length} MONTHS` : "MONTHLY VIEW"}</span></div>
           ${interactiveChartMarkup("detailed-performance-chart", metrics.history, performanceSeries, { selectionControls })}
         </section>
 
-        <footer class="footer"><div><span class="footer-logo">P</span><span>Built for a more considered view of your wealth.</span></div><div class="footer-actions">${hasData ? '<button class="text-button danger-button" id="clear-button">Clear local portfolio</button>' : ""}<a class="text-button" href="/calculations.html">How values are calculated</a><span>EUR reporting · Local storage only</span></div></footer>
+        <footer class="footer"><div><span class="footer-logo">P</span><span>Built for a more considered view of your wealth.</span></div><div class="footer-actions">${hasData ? '<button class="text-button danger-button" id="clear-button">Clear local portfolio</button>' : ""}<a class="text-button" href="${import.meta.env.BASE_URL}calculations.html">How values are calculated</a><span>EUR reporting · Local storage only</span></div></footer>
         <p class="disclaimer">For personal tracking and informational purposes only. This app does not provide investment or tax advice.</p>
       </main>
     </div>`;
