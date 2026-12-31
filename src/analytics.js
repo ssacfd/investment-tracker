@@ -17,6 +17,18 @@ export function calculateCountryAllocation(assets) {
     .sort((a, b) => b.amountEur - a.amountEur);
 }
 
+export function rankAssets(assets, primaryField, secondaryField = null) {
+  const compareField = (a, b, field) => {
+    if (!field) return 0;
+    const aValue = a[field];
+    const bValue = b[field];
+    if (aValue == null) return bValue == null ? 0 : 1;
+    if (bValue == null) return -1;
+    return bValue - aValue;
+  };
+  return [...assets].sort((a, b) => compareField(a, b, primaryField) || compareField(a, b, secondaryField));
+}
+
 function dateAtUtc(date) {
   return new Date(`${date}T00:00:00.000Z`);
 }

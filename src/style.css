@@ -143,6 +143,7 @@ h2 { font: 600 16px system-ui, sans-serif; letter-spacing: -.035em; margin: 0; }
 .investments-heading .eyebrow { margin-bottom: 6px; }
 .section-copy { margin: 5px 0 0; color: #8a948d; font-size: 10px; }
 .heading-tools { display: flex; align-items: center; gap: 20px; }
+.sort-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .sort-control { display: flex; align-items: center; gap: 8px; }
 .sort-control span { color: #89938b; font: 500 8px ui-monospace, monospace; letter-spacing: .1em; }
 .sort-control select { border: 1px solid #e6ebe5; border-radius: 6px; padding: 7px 23px 7px 9px; color: #47544b; background: #fff; font: 500 10px system-ui, sans-serif; cursor: pointer; }

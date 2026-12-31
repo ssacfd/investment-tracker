@@ -1,4 +1,4 @@
-import { calculateCountryAllocation, calculatePortfolio, toEur } from "./analytics.js";
+import { calculateCountryAllocation, calculatePortfolio, rankAssets, toEur } from "./analytics.js";
 import "./style.css";
 
 const STORAGE_KEY = "personal-investment-tracker-v1";
@@ -13,6 +13,7 @@ document.body.append(fileInput);
 let portfolio = { monthly: [], transactions: [] };
 let storageNotice = "";
 let sortBy = "profit";
+let sortThenBy = "";
 let selectedChartInvestments = new Set();
 let visibleChartMetrics = new Set(["invested", "value", "xirr"]);
 const hiddenChartSeries = new Set();
@@ -588,25 +589,23 @@ function render() {
     : "Select one or more investments to compare them with portfolio totals.";
   const hasInvestments = portfolio.monthly.length > 0;
   const hasData = hasInvestments || portfolio.cashBalanceEur != null;
-  const sortFields = {
-    invested: "contributionEur",
-    currentlyInvested: "currentlyInvestedEur",
-    currentValue: "valueEur",
-    realized: "realizedProfitEur",
-    unrealized: "unrealizedProfitEur",
-    income: "dividendsInterestEur",
-    profit: "totalProfitEur",
-    absoluteReturn: "absoluteReturnPct",
-    xirr: "xirr",
-  };
-  const rankedAssets = [...metrics.assets].sort((a, b) => {
-    const field = sortFields[sortBy];
-    const aValue = a[field];
-    const bValue = b[field];
-    if (aValue == null) return bValue == null ? 0 : 1;
-    if (bValue == null) return -1;
-    return bValue - aValue;
-  });
+  const sortOptions = [
+    ["invested", "Total invested", "contributionEur"],
+    ["currentlyInvested", "Currently invested", "currentlyInvestedEur"],
+    ["currentValue", "Current value", "valueEur"],
+    ["realized", "Realised", "realizedProfitEur"],
+    ["unrealized", "Unrealised", "unrealizedProfitEur"],
+    ["income", "Dividends / interests", "dividendsInterestEur"],
+    ["profit", "Total profit", "totalProfitEur"],
+    ["absoluteReturn", "Absolute return", "absoluteReturnPct"],
+    ["xirr", "XIRR", "xirr"],
+  ];
+  const sortFields = Object.fromEntries(sortOptions.map(([key, , field]) => [key, field]));
+  const sortOptionMarkup = (selectedKey, excludedKey = null) => sortOptions
+    .filter(([key]) => key !== excludedKey)
+    .map(([key, label]) => `<option value="${key}" ${selectedKey === key ? "selected" : ""}>${label}</option>`)
+    .join("");
+  const rankedAssets = rankAssets(metrics.assets, sortFields[sortBy], sortFields[sortThenBy]);
   app.innerHTML = `
     <div class="shell">
       <header class="topbar">
@@ -653,7 +652,7 @@ function render() {
 
         <section class="panel investments-panel">
           <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Realised includes sale profit, fees, dividends and interest. Total profit = realised + unrealised.</p></div>
-            ${hasInvestments ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option><option value="currentlyInvested" ${sortBy === "currentlyInvested" ? "selected" : ""}>Currently invested</option><option value="currentValue" ${sortBy === "currentValue" ? "selected" : ""}>Current value</option><option value="realized" ${sortBy === "realized" ? "selected" : ""}>Realised</option><option value="unrealized" ${sortBy === "unrealized" ? "selected" : ""}>Unrealised</option><option value="income" ${sortBy === "income" ? "selected" : ""}>Dividends / interests</option><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="absoluteReturn" ${sortBy === "absoluteReturn" ? "selected" : ""}>Absolute return</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
+            ${hasInvestments ? `<div class="heading-tools"><div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking"><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
           <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th><th>TOTAL INVESTED</th><th>CURRENTLY INVESTED</th><th>CURRENT VALUE</th><th>REALISED</th><th>UNREALISED</th><th>DIVIDENDS / INTERESTS</th><th>TOTAL PROFIT</th><th>ABSOLUTE RETURN</th><th>XIRR</th></tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
         </section>
@@ -702,6 +701,11 @@ function render() {
   document.querySelector("#welcome-template")?.addEventListener("click", downloadTemplate);
   document.querySelector("#sort-select")?.addEventListener("change", (event) => {
     sortBy = event.target.value;
+    if (sortThenBy === sortBy) sortThenBy = "";
+    render();
+  });
+  document.querySelector("#sort-then-select")?.addEventListener("change", (event) => {
+    sortThenBy = event.target.value;
     render();
   });
   document.querySelector("#clear-button")?.addEventListener("click", () => {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateCountryAllocation, calculatePortfolio, calculateXirr, toEur } from "../src/analytics.js";
+import { calculateCountryAllocation, calculatePortfolio, calculateXirr, rankAssets, toEur } from "../src/analytics.js";
 
 test("converts INR to the EUR reporting currency using INR per EUR", () => {
   assert.equal(toEur(900, "INR", 90), 10);
@@ -35,6 +35,23 @@ test("calculates an annualised return for irregular cash flows", () => {
   ]);
   assert.ok(result > 0.09 && result < 0.11);
   assert.equal(calculateXirr([{ date: "2024-01-01", amount: -100 }]), null);
+});
+
+test("ranks assets by the primary field, using a secondary field for ties", () => {
+  const assets = [
+    { investment: "Lower primary, high secondary", invested: 90, xirr: 0.9 },
+    { investment: "Higher primary, lower secondary", invested: 100, xirr: 0.1 },
+    { investment: "Higher primary, higher secondary", invested: 100, xirr: 0.2 },
+  ];
+
+  assert.deepEqual(
+    rankAssets(assets, "invested", "xirr").map(({ investment }) => investment),
+    ["Higher primary, higher secondary", "Higher primary, lower secondary", "Lower primary, high secondary"],
+  );
+  assert.deepEqual(
+    rankAssets(assets, "invested").map(({ investment }) => investment),
+    ["Higher primary, lower secondary", "Higher primary, higher secondary", "Lower primary, high secondary"],
+  );
 });
 
 test("calculates realised and unrealised profit after a sale", () => {
