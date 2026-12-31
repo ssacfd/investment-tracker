@@ -162,8 +162,14 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .asset-country { display: block; padding-left: 30px; padding-top: 4px; color: #98a199; font-size: 9px; }
 .currency-stack { display: flex; flex-direction: column; gap: 4px; white-space: nowrap; }
 .currency-stack > span { display: block; line-height: 1.25; }
-.currency-stack small { display: inline-block; width: 26px; color: #78847b; font: 500 8px ui-monospace, monospace; }
-.currency-stack-secondary { color: #657269; font-size: 10px; }
+.currency-stack-primary { color: #245c49; font-size: 12px; font-weight: 600; }
+.currency-stack-primary.positive { color: #2e7a5e; }
+.currency-stack-primary.negative { color: #b65c53; }
+.currency-stack-primary.neutral { color: #738077; }
+.currency-stack-primary small { color: #347962; }
+.currency-stack-secondary { color: #98a199; font-size: 9px; }
+.currency-stack-secondary small { color: #a7afa8; }
+.currency-stack small { display: inline-block; width: 26px; font: 500 8px ui-monospace, monospace; }
 .inr-investment-row td { padding-top: 10px; padding-bottom: 10px; }
 .investment-types-panel { padding: 21px 22px 18px; min-height: 328px; }
 .investment-chart-month { margin: 11px 0 0 54px; color: #89938b; font-size: 9px; }

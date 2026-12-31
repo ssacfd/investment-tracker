@@ -477,7 +477,7 @@ function assetRows(assets) {
     const investmentName = escapeHtml(asset.investment);
     const country = escapeHtml(asset.country);
     const rank = String(index + 1).padStart(2, "0");
-    const currencyStack = (inr, eur, inrClass = "", eurClass = "") => `<span class="currency-stack"><span class="currency-stack-primary ${inrClass}"><small>INR</small>${inr}</span><span class="currency-stack-secondary ${eurClass}"><small>EUR</small>${eur}</span></span>`;
+    const currencyStack = (eur, inr, eurClass = "", inrClass = "") => `<span class="currency-stack"><span class="currency-stack-primary ${eurClass}"><small>EUR</small>${eur}</span><span class="currency-stack-secondary ${inrClass}"><small>INR</small>${inr}</span></span>`;
     const eurRow = `<tr>
       <td><span class="rank">${asset.originalCurrency === "INR" ? "&nbsp;" : rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details in EUR">${investmentName}</button><span class="asset-country">${asset.originalCurrency === "INR" ? `EUR equivalent · ${country}` : country}</span></td>
       <td>${money(asset.contributionEur)}</td>
@@ -489,13 +489,13 @@ function assetRows(assets) {
     </tr>`;
     if (asset.originalCurrency !== "INR") return eurRow;
     return `<tr class="inr-investment-row">
-      <td><span class="rank">${rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details">${investmentName}</button><span class="asset-country">INR above · EUR equivalent below · ${country}</span></td>
-      <td>${currencyStack(moneyInr(asset.originalContribution), money(asset.contributionEur))}</td>
-      <td>${currencyStack(moneyInr(asset.originalValue), money(asset.valueEur))}</td>
-      <td>${currencyStack(asset.totalProfitOriginal == null ? "—" : moneyInr(asset.totalProfitOriginal), displayMoney(asset.totalProfitEur), signedClass(asset.totalProfitOriginal), signedClass(asset.totalProfitEur))}</td>
-      <td>${currencyStack(percent(asset.absoluteReturnOriginalPct), percent(asset.absoluteReturnPct), signedClass(asset.absoluteReturnOriginalPct), signedClass(asset.absoluteReturnPct))}</td>
-      <td>${currencyStack(percent(asset.inrXirr), percent(asset.xirr), signedClass(asset.inrXirr), signedClass(asset.xirr))}</td>
-      <td>${currencyStack(asset.realizedProfitOriginal == null ? "—" : moneyInr(asset.realizedProfitOriginal), displayMoney(asset.realizedProfitEur), signedClass(asset.realizedProfitOriginal), signedClass(asset.realizedProfitEur))}</td>
+      <td><span class="rank">${rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details">${investmentName}</button><span class="asset-country">EUR equivalent above · INR below · ${country}</span></td>
+      <td>${currencyStack(money(asset.contributionEur), moneyInr(asset.originalContribution))}</td>
+      <td>${currencyStack(money(asset.valueEur), moneyInr(asset.originalValue))}</td>
+      <td>${currencyStack(displayMoney(asset.totalProfitEur), asset.totalProfitOriginal == null ? "—" : moneyInr(asset.totalProfitOriginal), signedClass(asset.totalProfitEur), signedClass(asset.totalProfitOriginal))}</td>
+      <td>${currencyStack(percent(asset.absoluteReturnPct), percent(asset.absoluteReturnOriginalPct), signedClass(asset.absoluteReturnPct), signedClass(asset.absoluteReturnOriginalPct))}</td>
+      <td>${currencyStack(percent(asset.xirr), percent(asset.inrXirr), signedClass(asset.xirr), signedClass(asset.inrXirr))}</td>
+      <td>${currencyStack(displayMoney(asset.realizedProfitEur), asset.realizedProfitOriginal == null ? "—" : moneyInr(asset.realizedProfitOriginal), signedClass(asset.realizedProfitEur), signedClass(asset.realizedProfitOriginal))}</td>
     </tr>`;
   }).join("");
 }
