@@ -64,6 +64,7 @@
         <h2>Portfolio value and invested amount</h2>
         <ul>
           <li><strong>Total invested:</strong> add the monthly new contributions for an investment from <code>Summary_Invested</code>. This is not a cumulative workbook balance.</li>
+          <li><strong>Currently invested:</strong> total invested minus sale proceeds received. Portfolio currently invested is the sum of this value across investments; dividends and interest do not reduce it.</li>
           <li><strong>Current value:</strong> use that investment’s latest available snapshot in <code>Current_Value</code>. Portfolio current value is the sum of each investment’s latest snapshot; cash is excluded.</li>
           <li>A missing <code>Current_Value</code> row for a contribution month does not create a valuation for that month. Optional event sheets (<code>withdrawls</code>, <code>Sale_Cost_Basis</code>, and <code>Income_Fees</code>) may contain only months with events and do not need matching valuation rows.</li>
           <li>In investment details, <strong>cumulative invested</strong> is the running total of monthly contributions through each month, in EUR. The history is displayed newest-first.</li>
@@ -72,7 +73,7 @@
 
       <section>
         <h2>Investment table: profit and absolute return</h2>
-        <p>The columns are total invested, current value, realised, unrealised, dividends / interests, total profit, absolute return, and XIRR.</p>
+        <p>The columns are total invested, currently invested, current value, realised, unrealised, dividends / interests, total profit, absolute return, and XIRR.</p>
         <ul>
           <li><strong>Realised:</strong> add each sale’s proceeds minus the entered cost basis for the portion sold, signed fees, dividends, and interest. Fees are negative entries in <code>Income_Fees</code>; dividends and interest are positive entries.</li>
           <li><strong>Unrealised:</strong> latest current value minus remaining cost basis. <code>Remaining cost basis = total invested − sold cost basis</code>.</li>
