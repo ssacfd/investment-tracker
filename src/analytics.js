@@ -72,8 +72,6 @@ export function calculatePortfolio(monthly, transactions = []) {
   const portfolioFlows = [];
   let totalContributions = 0;
   let totalWithdrawals = 0;
-  let realizedProfit = 0;
-  let dividendsInterestProfit = 0;
   let hasUnpricedSales = false;
 
   for (const row of monthly) {
@@ -105,10 +103,19 @@ export function calculatePortfolio(monthly, transactions = []) {
       amount: -(row.originalContribution ?? row.contribution),
     });
     if (hasValue) {
+      const originalValue = row.originalValue ?? row.value;
+      const snapshotInrPerEur = row.originalInrPerEur
+        ?? (row.currency === "INR" && Number.isFinite(row.inrPerEur) && row.inrPerEur > 0
+          ? row.inrPerEur
+          : null)
+        ?? (row.originalCurrency === "INR" && Number.isFinite(originalValue) && originalValue > 0 && valueEur > 0
+          ? originalValue / valueEur
+          : null);
       holding.snapshots.push({
         month: row.month,
         valueEur,
-        originalValue: row.originalValue ?? row.value,
+        originalValue,
+        inrPerEur: snapshotInrPerEur,
         country: row.country || "Unallocated",
         countryWeights: row.countryWeights ?? [{ country: row.country || "Unallocated", weight: 100 }],
         countryReference: row.countryReference ?? null,
@@ -142,8 +149,6 @@ export function calculatePortfolio(monthly, transactions = []) {
 
     portfolioFlows.push({ date: transaction.date, amount: amountEur });
     if (transaction.type === "income" || transaction.type === "fee") {
-      if (transaction.type === "income") dividendsInterestProfit += amountEur;
-      else realizedProfit += amountEur;
       if (holding) {
         if (transaction.type === "income") {
           holding.dividendsInterestEur += amountEur;
@@ -168,7 +173,6 @@ export function calculatePortfolio(monthly, transactions = []) {
       continue;
     }
     const costBasisEur = toEur(transaction.costBasis, transaction.currency, transaction.inrPerEur);
-    realizedProfit += amountEur - costBasisEur;
     if (holding) {
       holding.realizedProfitEur += amountEur - costBasisEur;
       holding.originalRealizedProfit += originalAmount - (transaction.originalCostBasis ?? transaction.costBasis);
@@ -215,10 +219,32 @@ export function calculatePortfolio(monthly, transactions = []) {
           : null,
       };
     });
-    const remainingCostBasis = holding.contributionEur - holding.soldCostBasisEur;
-    const unrealizedProfitEur = (latest?.valueEur ?? 0) - remainingCostBasis;
     const remainingOriginalCostBasis = holding.originalContribution - holding.originalSoldCostBasis;
     const unrealizedProfitOriginal = (latest?.originalValue ?? 0) - remainingOriginalCostBasis;
+    const latestInrPerEur = [...holding.snapshots]
+      .filter((snapshot) => Number.isFinite(snapshot.inrPerEur) && snapshot.inrPerEur > 0)
+      .sort((a, b) => b.month.localeCompare(a.month))[0]?.inrPerEur;
+    const convertProfitEur = (amount) => {
+      if (holding.originalCurrency !== "INR") return amount;
+      if (amount === 0 && !latestInrPerEur) return 0;
+      return toEur(amount, "INR", latestInrPerEur);
+    };
+    const realizedProfitEur = holding.originalCurrency === "INR"
+      ? convertProfitEur(holding.originalRealizedProfit)
+      : holding.realizedProfitEur;
+    const unrealizedProfitEur = holding.originalCurrency === "INR"
+      ? convertProfitEur(unrealizedProfitOriginal)
+      : (latest?.valueEur ?? 0) - (holding.contributionEur - holding.soldCostBasisEur);
+    const dividendsInterestEur = holding.originalCurrency === "INR"
+      ? convertProfitEur(holding.originalDividendsInterest)
+      : holding.dividendsInterestEur;
+    const totalProfitOriginal = holding.originalRealizedProfit
+      + holding.originalDividendsInterest
+      + unrealizedProfitOriginal;
+    const absoluteReturnOriginalPct = holding.originalContribution === 0
+      ? null
+      : totalProfitOriginal / holding.originalContribution;
+    const totalProfitEur = realizedProfitEur + dividendsInterestEur + unrealizedProfitEur;
     return {
       investment: holding.investment,
       originalCurrency: holding.originalCurrency,
@@ -231,7 +257,9 @@ export function calculatePortfolio(monthly, transactions = []) {
       countryReferenceUrl: latest?.countryReferenceUrl ?? null,
       latestMonth: latest?.month ?? null,
       contributionEur: holding.contributionEur,
-      remainingCostBasisEur: remainingCostBasis,
+      remainingCostBasisEur: holding.originalCurrency === "INR"
+        ? convertProfitEur(remainingOriginalCostBasis)
+        : holding.contributionEur - holding.soldCostBasisEur,
       history: assetHistory,
       inrXirr: holding.originalCurrency === "INR"
         ? calculateXirr([
@@ -240,25 +268,19 @@ export function calculatePortfolio(monthly, transactions = []) {
         ])
         : null,
       dividendsInterestOriginal: holding.originalDividendsInterest,
-      dividendsInterestEur: holding.dividendsInterestEur,
+      dividendsInterestEur,
       realizedProfitOriginal: holding.hasUnpricedSales ? null : holding.originalRealizedProfit,
       unrealizedProfitOriginal: holding.hasUnpricedSales ? null : unrealizedProfitOriginal,
-      totalProfitOriginal: holding.hasUnpricedSales
-        ? null
-        : holding.originalRealizedProfit + holding.originalDividendsInterest + unrealizedProfitOriginal,
-      absoluteReturnOriginalPct: holding.hasUnpricedSales || holding.originalContribution === 0
-        ? null
-        : (holding.originalRealizedProfit + holding.originalDividendsInterest + unrealizedProfitOriginal)
-          / holding.originalContribution,
-      realizedProfitEur: holding.hasUnpricedSales ? null : holding.realizedProfitEur,
+      totalProfitOriginal: holding.hasUnpricedSales ? null : totalProfitOriginal,
+      absoluteReturnOriginalPct: holding.hasUnpricedSales ? null : absoluteReturnOriginalPct,
+      realizedProfitEur: holding.hasUnpricedSales ? null : realizedProfitEur,
       unrealizedProfitEur: holding.hasUnpricedSales ? null : unrealizedProfitEur,
-      totalProfitEur: holding.hasUnpricedSales
+      totalProfitEur: holding.hasUnpricedSales ? null : totalProfitEur,
+      absoluteReturnPct: holding.hasUnpricedSales
         ? null
-        : holding.realizedProfitEur + holding.dividendsInterestEur + unrealizedProfitEur,
-      absoluteReturnPct: holding.hasUnpricedSales || holding.contributionEur === 0
-        ? null
-        : (holding.realizedProfitEur + holding.dividendsInterestEur + unrealizedProfitEur)
-          / holding.contributionEur,
+        : holding.originalCurrency === "INR"
+          ? absoluteReturnOriginalPct
+          : holding.contributionEur === 0 ? null : totalProfitEur / holding.contributionEur,
       profitAvailable: !holding.hasUnpricedSales,
       xirr: calculateXirr([
         ...holding.flows,
@@ -273,9 +295,13 @@ export function calculatePortfolio(monthly, transactions = []) {
   ), null);
   const currentValueEur = assets.reduce((sum, asset) => sum + asset.valueEur, 0);
   const canCalculateProfit = !hasUnpricedSales;
+  const realizedProfitEur = canCalculateProfit
+    ? assets.reduce((sum, asset) => sum + asset.realizedProfitEur, 0)
+    : null;
   const unrealizedProfitEur = canCalculateProfit
     ? assets.reduce((sum, asset) => sum + asset.unrealizedProfitEur, 0)
     : null;
+  const dividendsInterestEur = assets.reduce((sum, asset) => sum + asset.dividendsInterestEur, 0);
   const finalDate = latestValuationMonth ? monthEndDate(latestValuationMonth) : null;
   const portfolioXirr = calculateXirr([
     ...portfolioFlows.filter((flow) => !finalDate || flow.date <= finalDate),
@@ -327,9 +353,9 @@ export function calculatePortfolio(monthly, transactions = []) {
     currentValueEur,
     totalContributionsEur: totalContributions,
     totalWithdrawalsEur: totalWithdrawals,
-    realizedProfitEur: canCalculateProfit ? realizedProfit : null,
+    realizedProfitEur,
     unrealizedProfitEur,
-    totalProfitEur: canCalculateProfit ? realizedProfit + dividendsInterestProfit + unrealizedProfitEur : null,
+    totalProfitEur: canCalculateProfit ? realizedProfitEur + unrealizedProfitEur + dividendsInterestEur : null,
     portfolioXirr,
     inrPortfolioXirr,
     inrPortfolioEurXirr,

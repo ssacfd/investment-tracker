@@ -54,7 +54,8 @@
         <h2>Currency conversion and cash</h2>
         <ul>
           <li>EUR is the reporting currency. For each INR cell, the exchange rate in that same sheet row is used: <code>EUR amount = INR amount ÷ INR per EUR</code>. EUR values are unchanged.</li>
-          <li>The table shows EUR equivalents first and original INR values below them for INR investments. Profit and return figures are calculated independently from the original INR cash flows and amounts; the EUR figures use converted amounts.</li>
+          <li>The table shows EUR equivalents first and original INR values below them for INR investments. EUR total invested is the sum of contributions converted at each contribution row’s rate; current value uses the latest valuation row’s rate.</li>
+          <li>INR profit components are calculated from original INR amounts first, then converted to EUR at the latest available valuation exchange rate. Absolute return is a ratio, so it is the same in both currencies. INR and EUR XIRR can differ because each uses its own dated cash flows.</li>
           <li>A column named <code>Cash</code> is excluded from investment totals, profit, XIRR, charts, transactions, and country allocation. Its latest <code>Current_Value</code> balance is shown separately as cash in EUR, using that row’s exchange rate if denominated in INR.</li>
         </ul>
       </section>

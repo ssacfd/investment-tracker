@@ -429,6 +429,11 @@ function parseWideWorkbook(workbook) {
         contribution: contributionEur,
         originalCurrency: investment.currency,
         originalContribution: contributionAmount,
+        originalInrPerEur: investment.currency === "INR"
+          ? Number.isFinite(currentRow.inrPerEur)
+            ? currentRow.inrPerEur
+            : Number.isFinite(investedRow?.inrPerEur) ? investedRow.inrPerEur : null
+          : null,
         value: eurAmount(
           currentRow.values.get(investment.key),
           investment.currency,
@@ -461,6 +466,7 @@ function parseWideWorkbook(workbook) {
         contribution: eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur),
         originalCurrency: investment.currency,
         originalContribution: contributionAmount,
+        originalInrPerEur: investment.currency === "INR" ? investedRow.inrPerEur : null,
         value: null,
         originalValue: null,
         hasValue: false,

@@ -248,6 +248,7 @@ test("uses B:K for EUR and L:AB for INR with each sheet's INR-per-EUR rate", () 
   const inrAtL = data.monthly.find((row) => row.investment === "INR 1");
   assert.equal(inrAtL.contribution, 100);
   assert.equal(inrAtL.value, 100);
+  assert.equal(inrAtL.originalInrPerEur, 100);
 });
 
 test("accepts optional sheets that have headers but no month entries", () => {

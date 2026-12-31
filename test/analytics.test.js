@@ -128,6 +128,74 @@ test("tracks monthly portfolio XIRR and retains original INR amounts", () => {
   assert.equal(result.assets[0].originalValue, 15750);
 });
 
+test("converts INR investment profit at the latest valuation rate without adding FX movement to profit", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "India ETF",
+      contribution: 100,
+      value: 110,
+      originalCurrency: "INR",
+      originalContribution: 10000,
+      originalValue: 11000,
+      originalInrPerEur: 100,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+    {
+      month: "2025-02",
+      investment: "India ETF",
+      contribution: 0,
+      value: 10900 / 90,
+      originalCurrency: "INR",
+      originalContribution: 0,
+      originalValue: 10900,
+      originalInrPerEur: 90,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+    {
+      month: "2025-01",
+      investment: "Flat INR ETF",
+      contribution: 100,
+      value: 100,
+      originalCurrency: "INR",
+      originalContribution: 10000,
+      originalValue: 10000,
+      originalInrPerEur: 100,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+    {
+      month: "2025-02",
+      investment: "Flat INR ETF",
+      contribution: 0,
+      value: 10000 / 90,
+      originalCurrency: "INR",
+      originalContribution: 0,
+      originalValue: 10000,
+      originalInrPerEur: 90,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+  ]);
+  const asset = result.assets.find(({ investment }) => investment === "India ETF");
+  const flatAsset = result.assets.find(({ investment }) => investment === "Flat INR ETF");
+
+  assert.equal(asset.unrealizedProfitOriginal, 900);
+  assert.equal(asset.unrealizedProfitEur, 10);
+  assert.equal(asset.totalProfitOriginal, 900);
+  assert.equal(asset.totalProfitEur, 10);
+  assert.equal(asset.absoluteReturnOriginalPct, 0.09);
+  assert.equal(asset.absoluteReturnPct, 0.09);
+  assert.equal(flatAsset.unrealizedProfitOriginal, 0);
+  assert.equal(flatAsset.unrealizedProfitEur, 0);
+});
+
 test("calculates INR profit and absolute returns from original-currency cash flows", () => {
   const result = calculatePortfolio([
     {

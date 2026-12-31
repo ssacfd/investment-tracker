@@ -586,15 +586,23 @@ function render() {
     : "Select one or more investments to compare them with portfolio totals.";
   const hasInvestments = portfolio.monthly.length > 0;
   const hasData = hasInvestments || portfolio.cashBalanceEur != null;
+  const sortFields = {
+    invested: "contributionEur",
+    currentValue: "valueEur",
+    realized: "realizedProfitEur",
+    unrealized: "unrealizedProfitEur",
+    income: "dividendsInterestEur",
+    profit: "totalProfitEur",
+    absoluteReturn: "absoluteReturnPct",
+    xirr: "xirr",
+  };
   const rankedAssets = [...metrics.assets].sort((a, b) => {
-    if (sortBy === "xirr") {
-      if (a.xirr == null) return b.xirr == null ? 0 : 1;
-      if (b.xirr == null) return -1;
-      return b.xirr - a.xirr;
-    }
-    if (a.totalProfitEur == null) return b.totalProfitEur == null ? 0 : 1;
-    if (b.totalProfitEur == null) return -1;
-    return b.totalProfitEur - a.totalProfitEur;
+    const field = sortFields[sortBy];
+    const aValue = a[field];
+    const bValue = b[field];
+    if (aValue == null) return bValue == null ? 0 : 1;
+    if (bValue == null) return -1;
+    return bValue - aValue;
   });
   app.innerHTML = `
     <div class="shell">
@@ -641,7 +649,7 @@ function render() {
 
         <section class="panel investments-panel">
           <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Total profit = realised + unrealised + dividends / interest. Absolute return divides total profit by total invested.</p></div>
-            ${hasInvestments ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
+            ${hasInvestments ? `<div class="heading-tools"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Rank investments by"><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option><option value="currentValue" ${sortBy === "currentValue" ? "selected" : ""}>Current value</option><option value="realized" ${sortBy === "realized" ? "selected" : ""}>Realised</option><option value="unrealized" ${sortBy === "unrealized" ? "selected" : ""}>Unrealised</option><option value="income" ${sortBy === "income" ? "selected" : ""}>Dividends / interests</option><option value="profit" ${sortBy === "profit" ? "selected" : ""}>Total profit</option><option value="absoluteReturn" ${sortBy === "absoluteReturn" ? "selected" : ""}>Absolute return</option><option value="xirr" ${sortBy === "xirr" ? "selected" : ""}>XIRR</option></select></label><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
           <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th><th>TOTAL INVESTED</th><th>CURRENT VALUE</th><th>REALISED</th><th>UNREALISED</th><th>DIVIDENDS / INTERESTS</th><th>TOTAL PROFIT</th><th>ABSOLUTE RETURN</th><th>XIRR</th></tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
         </section>
