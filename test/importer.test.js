@@ -116,6 +116,34 @@ test("rejects transactions without a matching monthly investment", () => {
   ])), /has no matching Monthly investment/);
 });
 
+test("rejects mixed currencies for one legacy investment", () => {
+  assert.throws(() => parseWorkbook(workbookBuffer([
+    monthlyHeaders,
+    ["2024-01", "India fund", 100, 100, "EUR", 1, "India"],
+    ["2024-02", "India fund", 9000, 9900, "INR", 90, "India"],
+  ])), /must use the same currency for every monthly row/);
+});
+
+test("rejects legacy transactions whose currency differs from the investment", () => {
+  assert.throws(() => parseWorkbook(workbookBuffer([
+    monthlyHeaders,
+    ["2024-01", "India fund", 9000, 9900, "INR", 90, "India"],
+  ], [
+    transactionHeaders,
+    ["2024-01-15", "India fund", "sale", 10, "EUR", 1, 10],
+  ])), /transactions must use the same currency as its Monthly rows/);
+});
+
+test("rejects impossible transaction calendar dates", () => {
+  assert.throws(() => parseWorkbook(workbookBuffer([
+    monthlyHeaders,
+    ["2024-02", "Index fund", 100, 110, "EUR", 1, "Unallocated"],
+  ], [
+    transactionHeaders,
+    ["2024-02-31", "Index fund", "sale", 10, "EUR", 1, 10],
+  ])), /enter a valid date/);
+});
+
 test("imports the existing matrix workbook with only its two required sheets", () => {
   const data = parseWorkbook(wideWorkbook());
   assert.equal(data.monthly.length, 4);
@@ -347,6 +375,7 @@ test("imports optional monthly sale proceeds and cost basis", () => {
       originalCurrency: "INR",
       currency: "EUR",
       inrPerEur: 1,
+      originalInrPerEur: 90,
       costBasis: 16.666666666666668,
       originalCostBasis: 1500,
     },
@@ -381,6 +410,7 @@ test("imports positive income and negative fees and includes them in returns", (
       originalCurrency: "INR",
       currency: "EUR",
       inrPerEur: 1,
+      originalInrPerEur: 90,
       costBasis: null,
     },
   ]);
@@ -420,4 +450,42 @@ test("imports sparse optional-sheet entries without a same-month current-value s
     { date: "2024-02-29", type: "sale", amount: 10, costBasis: 5 },
     { date: "2024-02-29", type: "income", amount: 2, costBasis: null },
   ]);
+});
+
+test("rejects events after an investment's latest current-value snapshot", () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-01", eurAmounts: [100] },
+  ], { inr: [] }), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-01", eurAmounts: [120] },
+  ], { inr: [] }), "Current_Value");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-02", eurAmounts: [10] },
+  ], { inr: [] }), "withdrawls");
+
+  assert.throws(
+    () => parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" })),
+    /Add a Current_Value snapshot for Euro fund on or after 2024-02-29/,
+  );
+});
+
+test("preserves the INR exchange rate for income events with zero-valued holdings", () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-01", inrAmounts: [0], rate: "" },
+  ], { eur: [], inr: ["India ETF"] }), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-01", inrAmounts: [0], rate: "" },
+  ], { eur: [], inr: ["India ETF"] }), "Current_Value");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-01", inrAmounts: [90], rate: 90 },
+  ], { eur: [], inr: ["India ETF"] }), "Income_Fees");
+
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  const result = calculatePortfolio(data.monthly, data.transactions);
+
+  assert.equal(data.transactions[0].originalInrPerEur, 90);
+  assert.equal(result.assets[0].realizedProfitOriginal, 90);
+  assert.equal(result.assets[0].realizedProfitEur, 1);
 });

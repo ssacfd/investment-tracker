@@ -26,7 +26,7 @@ An optional **`Income_Fees`** sheet uses the same monthly matrix, investment col
 
 An optional **`Profits_Reinvested`** sheet uses the same matrix and headers as `Summary_Invested`. Enter only the profit portion included in each investment's monthly purchase. It can contain only months when profit is reinvested; missing months count as zero. A profit-reinvested amount cannot exceed the matching `Summary_Invested` purchase. The earlier sheet name `Reinvested` is still accepted for compatibility.
 
-Optional-sheet rows can be sparse: include months with sale proceeds, cost basis, income, fees, or reinvestments only. Those event months do not need a matching `Current_Value` row; current investment values continue to come from `Current_Value`.
+Optional-sheet rows can be sparse: include months with sale proceeds, cost basis, income, fees, or reinvestments only. Event months do not need a matching `Current_Value` row, but each sale, withdrawal, income, or fee must be on or before that investment's latest `Current_Value` snapshot so returns are not calculated against a stale valuation.
 
 You can import with only the two required sheets. If sale proceeds exist without matching cost basis, XIRR still includes those proceeds, but realised/unrealised profit is shown as unavailable until the cost basis is added. A sale's proceeds count as money returned from the tracked portfolio. The app currently accepts both this matrix layout and the earlier row-based `Monthly` / `Transactions` template.
 

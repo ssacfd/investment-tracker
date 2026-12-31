@@ -450,3 +450,47 @@ test("does not include contributions after the latest valuation in XIRR", () => 
   assert.equal(result.history[1].xirr, null);
   assert.equal(result.portfolioXirr, result.history[0].xirr);
 });
+
+test("excludes cash flows after an investment's latest valuation from its and portfolio XIRR", () => {
+  const result = calculatePortfolio([
+    { month: "2025-01", investment: "Index fund", contribution: 100, value: 100, currency: "EUR", inrPerEur: 1 },
+  ], [
+    { date: "2025-02-28", investment: "Index fund", type: "income", amount: 10, currency: "EUR", inrPerEur: 1 },
+  ]);
+  const [asset] = result.assets;
+
+  assert.equal(asset.xirr, result.portfolioXirr);
+  assert.ok(Math.abs(asset.xirr) < 1e-8);
+});
+
+test("uses a known INR transaction rate when valuation rows have no rate", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "India ETF",
+      contribution: 0,
+      value: 0,
+      originalCurrency: "INR",
+      originalContribution: 0,
+      originalValue: 0,
+      currency: "EUR",
+      inrPerEur: 1,
+      originalInrPerEur: null,
+    },
+  ], [
+    {
+      date: "2025-01-31",
+      investment: "India ETF",
+      type: "income",
+      amount: 1,
+      originalAmount: 90,
+      originalCurrency: "INR",
+      originalInrPerEur: 90,
+      currency: "EUR",
+      inrPerEur: 1,
+    },
+  ]);
+
+  assert.equal(result.assets[0].realizedProfitOriginal, 90);
+  assert.equal(result.assets[0].realizedProfitEur, 1);
+});

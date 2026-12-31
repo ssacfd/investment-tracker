@@ -69,7 +69,7 @@
           <li><strong>Own money invested:</strong> <code>total invested − profit reinvested</code>. This breakdown does not compare the amounts with sales or withdrawals.</li>
           <li><strong>Currently invested:</strong> total invested minus the cost basis of sold units. For INR investments, calculate the remaining basis in INR before converting it to EUR at the latest available valuation rate. If a sale has no cost basis, currently invested is unavailable for that investment and the portfolio summary.</li>
           <li><strong>Current value:</strong> use that investment’s latest available snapshot in <code>Current_Value</code>. Portfolio current value is the sum of each investment’s latest snapshot; cash is excluded.</li>
-          <li>A missing <code>Current_Value</code> row for a contribution month does not create a valuation for that month. Optional event sheets (<code>withdrawls</code>, <code>Sale_Cost_Basis</code>, <code>Income_Fees</code>, and <code>Profits_Reinvested</code>) may contain only months with events and do not need matching valuation rows.</li>
+          <li>A missing <code>Current_Value</code> row for a contribution month does not create a valuation for that month. Optional event sheets may contain only event months and do not need matching valuation rows, but each sale, withdrawal, income, or fee must be on or before that investment's latest <code>Current_Value</code> snapshot.</li>
           <li>In investment details, <strong>cumulative invested</strong> is the running total of monthly contributions through each month, in EUR. The history is displayed newest-first.</li>
         </ul>
       </section>

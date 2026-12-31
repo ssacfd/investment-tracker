@@ -107,6 +107,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       hasUnpricedSales: false,
       flows: [],
       originalFlows: [],
+      transactionInrRates: [],
       snapshots: [],
     };
     holding.contributionEur += contributionEur;
@@ -141,7 +142,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       });
     }
     holdings.set(row.investment, holding);
-    portfolioFlows.push({ date: `${row.month}-15`, amount: -contributionEur });
+    portfolioFlows.push({ date: `${row.month}-15`, amount: -contributionEur, investment: row.investment });
     totalContributions += contributionEur;
 
     const point = timeline.get(row.month) ?? { month: row.month, valueEur: null, contributionsEur: 0 };
@@ -154,8 +155,17 @@ export function calculatePortfolio(monthly, transactions = []) {
     const holding = holdings.get(transaction.investment);
     const amountEur = toEur(transaction.amount, transaction.currency, transaction.inrPerEur);
     const originalAmount = transaction.originalAmount ?? transaction.amount;
+    const originalInrPerEur = transaction.originalInrPerEur
+      ?? (transaction.currency === "INR" ? transaction.inrPerEur : null);
+    if (
+      holding?.originalCurrency === "INR"
+      && Number.isFinite(originalInrPerEur)
+      && originalInrPerEur > 0
+    ) {
+      holding.transactionInrRates.push({ date: transaction.date, rate: originalInrPerEur });
+    }
     if (transaction.type === "withdrawal") {
-      portfolioFlows.push({ date: transaction.date, amount: amountEur });
+      portfolioFlows.push({ date: transaction.date, amount: amountEur, investment: transaction.investment });
       totalWithdrawals += amountEur;
       if (holding) {
         holding.flows.push({ date: transaction.date, amount: amountEur });
@@ -164,7 +174,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       continue;
     }
 
-    portfolioFlows.push({ date: transaction.date, amount: amountEur });
+    portfolioFlows.push({ date: transaction.date, amount: amountEur, investment: transaction.investment });
     if (transaction.type === "income" || transaction.type === "fee") {
       if (holding) {
         if (transaction.type === "income") {
@@ -243,12 +253,16 @@ export function calculatePortfolio(monthly, transactions = []) {
     const latestSnapshotInrPerEur = [...holding.snapshots]
       .filter((snapshot) => Number.isFinite(snapshot.inrPerEur) && snapshot.inrPerEur > 0)
       .sort((a, b) => b.month.localeCompare(a.month))[0]?.inrPerEur;
+    const latestTransactionInrPerEur = [...holding.transactionInrRates]
+      .sort((a, b) => b.date.localeCompare(a.date))[0]?.rate;
     const latestInrPerEur = latestSnapshotInrPerEur
+      ?? latestTransactionInrPerEur
       ?? (holding.originalCurrency === "INR"
         && holding.originalContribution > 0
         && holding.contributionEur > 0
         ? holding.originalContribution / holding.contributionEur
         : null);
+    const latestValuationDate = latest ? monthEndDate(latest.month) : null;
     const convertProfitEur = (amount) => {
       if (holding.originalCurrency !== "INR") return amount;
       if (amount === 0 && !latestInrPerEur) return 0;
@@ -310,7 +324,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       history: assetHistory,
       inrXirr: holding.originalCurrency === "INR"
         ? calculateXirr([
-          ...holding.originalFlows,
+          ...holding.originalFlows.filter((flow) => !latestValuationDate || flow.date <= latestValuationDate),
           ...(latest ? [{ date: monthEndDate(latest.month), amount: latest.originalValue }] : []),
         ])
         : null,
@@ -326,7 +340,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       absoluteReturnPct: holding.hasUnpricedSales ? null : absoluteReturnPct,
       profitAvailable: !holding.hasUnpricedSales,
       xirr: calculateXirr([
-        ...holding.flows,
+        ...holding.flows.filter((flow) => !latestValuationDate || flow.date <= latestValuationDate),
         ...(latest ? [{ date: monthEndDate(latest.month), amount: latest.valueEur }] : []),
       ]),
     };
@@ -346,8 +360,17 @@ export function calculatePortfolio(monthly, transactions = []) {
     : null;
   const dividendsInterestEur = assets.reduce((sum, asset) => sum + asset.dividendsInterestEur, 0);
   const finalDate = latestValuationMonth ? monthEndDate(latestValuationMonth) : null;
+  const latestValuationDates = new Map(assets.map((asset) => [
+    asset.investment,
+    asset.latestMonth ? monthEndDate(asset.latestMonth) : null,
+  ]));
+  const portfolioFlowsThroughValuation = portfolioFlows.filter((flow) => {
+    const assetValuationDate = latestValuationDates.get(flow.investment);
+    return (!finalDate || flow.date <= finalDate)
+      && (!assetValuationDate || flow.date <= assetValuationDate);
+  });
   const portfolioXirr = calculateXirr([
-    ...portfolioFlows.filter((flow) => !finalDate || flow.date <= finalDate),
+    ...portfolioFlowsThroughValuation,
     ...(finalDate ? [{ date: finalDate, amount: currentValueEur }] : []),
   ]);
   const inrAssets = [...holdings.values()]
@@ -362,10 +385,12 @@ export function calculatePortfolio(monthly, transactions = []) {
     latest && (!latestMonth || latest.month > latestMonth) ? latest.month : latestMonth
   ), null);
   const inrEndDate = latestInrMonth ? monthEndDate(latestInrMonth) : null;
-  const inrFlows = inrAssets.flatMap(({ holding }) => holding.originalFlows)
-    .filter((flow) => !inrEndDate || flow.date <= inrEndDate);
-  const inrEurFlows = inrAssets.flatMap(({ holding }) => holding.flows)
-    .filter((flow) => !inrEndDate || flow.date <= inrEndDate);
+  const inrFlows = inrAssets.flatMap(({ holding, latest }) => holding.originalFlows
+    .filter((flow) => (!inrEndDate || flow.date <= inrEndDate)
+      && (!latest || flow.date <= monthEndDate(latest.month))));
+  const inrEurFlows = inrAssets.flatMap(({ holding, latest }) => holding.flows
+    .filter((flow) => (!inrEndDate || flow.date <= inrEndDate)
+      && (!latest || flow.date <= monthEndDate(latest.month))));
   const latestInrValue = inrAssets.reduce((sum, { latest }) => sum + (latest?.originalValue ?? 0), 0);
   const latestInrValueEur = inrAssets.reduce((sum, { latest }) => sum + (latest?.valueEur ?? 0), 0);
   const inrPortfolioXirr = calculateXirr([
@@ -384,7 +409,10 @@ export function calculatePortfolio(monthly, transactions = []) {
     const valuationDate = monthEndDate(point.month);
     point.xirr = Number.isFinite(point.valueEur)
       ? calculateXirr([
-        ...portfolioFlows.filter((flow) => flow.date <= valuationDate),
+      ...portfolioFlows.filter((flow) => {
+        const assetValuationDate = latestValuationDates.get(flow.investment);
+        return flow.date <= valuationDate && (!assetValuationDate || flow.date <= assetValuationDate);
+      }),
         { date: valuationDate, amount: point.valueEur },
       ])
       : null;

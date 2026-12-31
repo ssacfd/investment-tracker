@@ -65,6 +65,14 @@ function normalizedMonth(value) {
 function normalizedDate(value) {
   const parts = dateParts(value);
   if (!parts || parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > 31) return null;
+  const date = new Date(0);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCFullYear(parts.year, parts.month - 1, parts.day);
+  if (
+    date.getUTCFullYear() !== parts.year
+    || date.getUTCMonth() !== parts.month - 1
+    || date.getUTCDate() !== parts.day
+  ) return null;
   return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
 }
 
@@ -146,6 +154,7 @@ function parseLegacyWorkbook(workbook) {
   const monthly = [];
   const seenSnapshots = new Set();
   const investmentNames = new Map();
+  const currencyByInvestment = new Map();
   const contributionByInvestment = new Map();
   const latestMonthByInvestment = new Map();
   for (const { record, rowNumber } of monthlyTable.rows) {
@@ -163,6 +172,11 @@ function parseLegacyWorkbook(workbook) {
     }
     seenSnapshots.add(key);
     const { currency, inrPerEur } = currencyAndRate(record, rowNumber);
+    const existingCurrency = currencyByInvestment.get(investment);
+    if (existingCurrency && existingCurrency !== currency) {
+      throw new Error(`Monthly row ${rowNumber}: ${investment} must use the same currency for every monthly row.`);
+    }
+    currencyByInvestment.set(investment, currency);
     const contribution = positiveNumber(record.contribution, "contribution", rowNumber);
     monthly.push({
       month,
@@ -196,10 +210,13 @@ function parseLegacyWorkbook(workbook) {
       if (!["sale", "withdrawal"].includes(type)) {
         throw new Error(`Transactions row ${rowNumber}: type must be sale or withdrawal.`);
       }
+      const { currency, inrPerEur } = currencyAndRate(record, rowNumber);
+      if (currency !== currencyByInvestment.get(investment)) {
+        throw new Error(`Transactions row ${rowNumber}: ${investment} transactions must use the same currency as its Monthly rows.`);
+      }
       if (date > endOfMonth(latestMonthByInvestment.get(investment))) {
         throw new Error(`Transactions row ${rowNumber}: add a Monthly snapshot for ${investment} on or after this transaction date.`);
       }
-      const { currency, inrPerEur } = currencyAndRate(record, rowNumber);
       const amount = positiveNumber(record.amount, "amount", rowNumber, { allowZero: false });
       const costBasis = type === "sale"
         ? positiveNumber(record.cost_basis, "cost basis sold", rowNumber)
@@ -416,6 +433,15 @@ function parseWideWorkbook(workbook) {
   const displayName = (investment) => duplicateNames.has(investment.name.toLocaleLowerCase())
     ? `${investment.name} (${investment.currency})`
     : investment.name;
+  const latestValuationDateByInvestment = new Map();
+  for (const month of current.months.keys()) {
+    const date = endOfMonth(month);
+    for (const investment of current.investments) {
+      const name = displayName(investment);
+      const previousDate = latestValuationDateByInvestment.get(name);
+      if (!previousDate || date > previousDate) latestValuationDateByInvestment.set(name, date);
+    }
+  }
 
   const monthly = [];
   const contributionUnitsByInvestment = new Map();
@@ -549,6 +575,7 @@ function parseWideWorkbook(workbook) {
           originalCurrency: investment.currency,
           currency: "EUR",
           inrPerEur: 1,
+          ...(investment.currency === "INR" ? { originalInrPerEur: row.inrPerEur } : {}),
           costBasis: costBasisRow?.entered.has(investment.key)
             ? eurAmount(costBasis, investment.currency, costBasisRow.inrPerEur)
             : null,
@@ -573,9 +600,16 @@ function parseWideWorkbook(workbook) {
           originalCurrency: investment.currency,
           currency: "EUR",
           inrPerEur: 1,
+          ...(investment.currency === "INR" ? { originalInrPerEur: row.inrPerEur } : {}),
           costBasis: null,
         });
       }
+    }
+  }
+
+  for (const transaction of transactions) {
+    if (transaction.date > latestValuationDateByInvestment.get(transaction.investment)) {
+      throw new Error(`Add a Current_Value snapshot for ${transaction.investment} on or after ${transaction.date}.`);
     }
   }
 
@@ -631,7 +665,7 @@ export function downloadTemplate() {
     "Profits_Reinvested is not compared with withdrawls or sale proceeds and does not change XIRR. Each amount cannot exceed the matching Summary_Invested purchase.",
     "In withdrawls, enter the full sale proceeds for each investment in the month it was sold.",
     "In Sale_Cost_Basis, enter the original cost of the part sold, in the same currency as that investment's column.",
-    "Optional sheets can include only event months and do not need a matching Current_Value row for every event.",
+    "Optional sheets can include only event months and do not need a matching Current_Value row for every event. Each sale, withdrawal, income, or fee must be on or before that investment's latest Current_Value snapshot.",
     "You may omit withdrawls, Sale_Cost_Basis, and Income_Fees. Without Sale_Cost_Basis, realised and unrealised profit are unavailable for investments with sales.",
     "In Income_Fees, enter dividends and interest as positive amounts and fees as negative amounts. The sheet uses the same monthly investment matrix and exchange-rate layout.",
     "Column AC (monthly sum) and AD are ignored. Country estimates use INR currency and recognized index investment names; other EUR investments are Unallocated.",
