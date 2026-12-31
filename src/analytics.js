@@ -221,9 +221,15 @@ export function calculatePortfolio(monthly, transactions = []) {
     });
     const remainingOriginalCostBasis = holding.originalContribution - holding.originalSoldCostBasis;
     const unrealizedProfitOriginal = (latest?.originalValue ?? 0) - remainingOriginalCostBasis;
-    const latestInrPerEur = [...holding.snapshots]
+    const latestSnapshotInrPerEur = [...holding.snapshots]
       .filter((snapshot) => Number.isFinite(snapshot.inrPerEur) && snapshot.inrPerEur > 0)
       .sort((a, b) => b.month.localeCompare(a.month))[0]?.inrPerEur;
+    const latestInrPerEur = latestSnapshotInrPerEur
+      ?? (holding.originalCurrency === "INR"
+        && holding.originalContribution > 0
+        && holding.contributionEur > 0
+        ? holding.originalContribution / holding.contributionEur
+        : null);
     const convertProfitEur = (amount) => {
       if (holding.originalCurrency !== "INR") return amount;
       if (amount === 0 && !latestInrPerEur) return 0;

@@ -196,6 +196,28 @@ test("converts INR investment profit at the latest valuation rate without adding
   assert.equal(flatAsset.unrealizedProfitEur, 0);
 });
 
+test("converts zero-value INR holdings using their known contribution exchange rate", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "Closed INR fund",
+      contribution: 1160,
+      value: 0,
+      originalCurrency: "INR",
+      originalContribution: 116000,
+      originalValue: 0,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+  ]);
+  const [asset] = result.assets;
+
+  assert.equal(asset.valueEur, 0);
+  assert.equal(asset.unrealizedProfitOriginal, -116000);
+  assert.equal(asset.unrealizedProfitEur, -1160);
+});
+
 test("calculates INR profit and absolute returns from original-currency cash flows", () => {
   const result = calculatePortfolio([
     {
