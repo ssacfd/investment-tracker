@@ -84,8 +84,6 @@ export function calculatePortfolio(monthly, transactions = []) {
       originalContribution: 0,
       country: row.country || "Unallocated",
       contributionEur: 0,
-      saleProceedsEur: 0,
-      originalSaleProceeds: 0,
       realizedProfitEur: 0,
       originalRealizedProfit: 0,
       dividendsInterestEur: 0,
@@ -171,8 +169,6 @@ export function calculatePortfolio(monthly, transactions = []) {
       hasUnpricedSales = true;
       if (holding) {
         holding.hasUnpricedSales = true;
-        holding.saleProceedsEur += amountEur;
-        holding.originalSaleProceeds += originalAmount;
         holding.flows.push({ date: transaction.date, amount: amountEur });
         holding.originalFlows.push({ date: transaction.date, amount: originalAmount });
       }
@@ -180,8 +176,6 @@ export function calculatePortfolio(monthly, transactions = []) {
     }
     const costBasisEur = toEur(transaction.costBasis, transaction.currency, transaction.inrPerEur);
     if (holding) {
-      holding.saleProceedsEur += amountEur;
-      holding.originalSaleProceeds += originalAmount;
       holding.realizedProfitEur += amountEur - costBasisEur;
       holding.originalRealizedProfit += originalAmount - (transaction.originalCostBasis ?? transaction.costBasis);
       holding.soldCostBasisEur += costBasisEur;
@@ -257,10 +251,14 @@ export function calculatePortfolio(monthly, transactions = []) {
       ? null
       : totalProfitOriginal / holding.originalContribution;
     const totalProfitEur = realizedProfitEur + unrealizedProfitEur;
-    const currentlyInvestedOriginal = holding.originalContribution - holding.originalSaleProceeds;
-    const currentlyInvestedEur = holding.originalCurrency === "INR"
-      ? convertProfitEur(currentlyInvestedOriginal)
-      : holding.contributionEur - holding.saleProceedsEur;
+    const currentlyInvestedOriginal = holding.hasUnpricedSales
+      ? null
+      : remainingOriginalCostBasis;
+    const currentlyInvestedEur = holding.hasUnpricedSales
+      ? null
+      : holding.originalCurrency === "INR"
+        ? convertProfitEur(currentlyInvestedOriginal)
+        : holding.contributionEur - holding.soldCostBasisEur;
     return {
       investment: holding.investment,
       originalCurrency: holding.originalCurrency,
@@ -370,7 +368,9 @@ export function calculatePortfolio(monthly, transactions = []) {
     history,
     currentValueEur,
     totalContributionsEur: totalContributions,
-    currentlyInvestedEur: assets.reduce((sum, asset) => sum + asset.currentlyInvestedEur, 0),
+    currentlyInvestedEur: assets.some((asset) => asset.currentlyInvestedEur == null)
+      ? null
+      : assets.reduce((sum, asset) => sum + asset.currentlyInvestedEur, 0),
     totalWithdrawalsEur: totalWithdrawals,
     realizedProfitEur,
     unrealizedProfitEur,

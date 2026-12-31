@@ -46,9 +46,9 @@ test("calculates realised and unrealised profit after a sale", () => {
   ]);
 
   assert.equal(result.currentValueEur, 190);
-  assert.equal(result.assets[0].currentlyInvestedEur, 120);
-  assert.equal(result.assets[0].currentlyInvestedOriginal, 120);
-  assert.equal(result.currentlyInvestedEur, 120);
+  assert.equal(result.assets[0].currentlyInvestedEur, 130);
+  assert.equal(result.assets[0].currentlyInvestedOriginal, 130);
+  assert.equal(result.currentlyInvestedEur, 130);
   assert.equal(result.realizedProfitEur, 10);
   assert.equal(result.unrealizedProfitEur, 60);
   assert.equal(result.totalProfitEur, 70);
@@ -75,6 +75,8 @@ test("includes sale proceeds in portfolio XIRR and withholds profit when basis i
   assert.notEqual(result.portfolioXirr, null);
   assert.equal(result.realizedProfitEur, null);
   assert.equal(result.unrealizedProfitEur, null);
+  assert.equal(result.assets[0].currentlyInvestedEur, null);
+  assert.equal(result.currentlyInvestedEur, null);
   assert.equal(result.assets[0].totalProfitEur, null);
 });
 
@@ -221,7 +223,7 @@ test("converts zero-value INR holdings using their known contribution exchange r
   assert.equal(asset.unrealizedProfitEur, -1160);
 });
 
-test("converts INR currently invested after subtracting sale proceeds in INR", () => {
+test("converts INR currently invested after subtracting sold cost basis in INR", () => {
   const result = calculatePortfolio([
     {
       month: "2025-01",
@@ -246,15 +248,15 @@ test("converts INR currently invested after subtracting sale proceeds in INR", (
       originalCurrency: "INR",
       currency: "EUR",
       inrPerEur: 1,
-      costBasis: 10000 / 90,
-      originalCostBasis: 10000,
+      costBasis: 9000 / 90,
+      originalCostBasis: 9000,
     },
   ]);
   const [asset] = result.assets;
 
-  assert.equal(asset.currentlyInvestedOriginal, 0);
-  assert.equal(asset.currentlyInvestedEur, 0);
-  assert.equal(result.currentlyInvestedEur, 0);
+  assert.equal(asset.currentlyInvestedOriginal, 1000);
+  assert.equal(asset.currentlyInvestedEur, 10);
+  assert.equal(result.currentlyInvestedEur, 10);
 });
 
 test("calculates INR profit and absolute returns from original-currency cash flows", () => {
@@ -277,8 +279,8 @@ test("calculates INR profit and absolute returns from original-currency cash flo
     { date: "2025-01-28", investment: "India ETF", type: "fee", amount: -0.2, originalAmount: -20, currency: "EUR", inrPerEur: 1 },
   ]);
   const [asset] = result.assets;
-  assert.equal(asset.currentlyInvestedEur, 80);
-  assert.equal(asset.currentlyInvestedOriginal, 8000);
+  assert.equal(asset.currentlyInvestedEur, 82);
+  assert.equal(asset.currentlyInvestedOriginal, 8200);
   assert.equal(asset.realizedProfitOriginal, 280);
   assert.equal(asset.unrealizedProfitOriginal, 1800);
   assert.equal(asset.dividendsInterestOriginal, 100);

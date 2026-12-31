@@ -481,7 +481,7 @@ function assetRows(assets) {
     const eurRow = `<tr class="eur-investment-row">
       <td><span class="rank">${asset.originalCurrency === "INR" ? "&nbsp;" : rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details in EUR">${investmentName}</button><span class="asset-country">${asset.originalCurrency === "INR" ? `EUR equivalent · ${country}` : country}</span></td>
       <td>${money(asset.contributionEur)}</td>
-      <td>${money(asset.currentlyInvestedEur)}</td>
+      <td>${displayMoney(asset.currentlyInvestedEur)}</td>
       <td>${money(asset.valueEur)}</td>
       <td class="${signedClass(asset.realizedProfitEur)}">${displayMoney(asset.realizedProfitEur)}</td>
       <td class="${signedClass(asset.unrealizedProfitEur)}">${displayMoney(asset.unrealizedProfitEur)}</td>
@@ -494,7 +494,7 @@ function assetRows(assets) {
     return `<tr class="inr-investment-row">
       <td><span class="rank">${rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details">${investmentName}</button><span class="asset-country">EUR equivalent above · INR below · ${country}</span></td>
       <td>${currencyStack(money(asset.contributionEur), moneyInr(asset.originalContribution))}</td>
-      <td>${currencyStack(money(asset.currentlyInvestedEur), moneyInr(asset.currentlyInvestedOriginal))}</td>
+      <td>${currencyStack(displayMoney(asset.currentlyInvestedEur), asset.currentlyInvestedOriginal == null ? "—" : moneyInr(asset.currentlyInvestedOriginal))}</td>
       <td>${currencyStack(money(asset.valueEur), moneyInr(asset.originalValue))}</td>
       <td>${currencyStack(displayMoney(asset.realizedProfitEur), asset.realizedProfitOriginal == null ? "—" : moneyInr(asset.realizedProfitOriginal), signedClass(asset.realizedProfitEur), signedClass(asset.realizedProfitOriginal))}</td>
       <td>${currencyStack(displayMoney(asset.unrealizedProfitEur), asset.unrealizedProfitOriginal == null ? "—" : moneyInr(asset.unrealizedProfitOriginal), signedClass(asset.unrealizedProfitEur), signedClass(asset.unrealizedProfitOriginal))}</td>
@@ -636,7 +636,7 @@ function render() {
           <article class="metric-card metric-primary"><div class="metric-label">CURRENT INVESTMENT VALUE <span class="metric-icon">◷</span></div><div class="metric-value">${money(metrics.currentValueEur)}</div><div class="metric-foot">Excludes cash · latest snapshot · EUR</div></article>
           <article class="metric-card"><div class="metric-label">CASH BALANCE</div><div class="metric-value">${money(portfolio.cashBalanceEur ?? 0)}</div><div class="metric-foot">Latest Current_Value snapshot · EUR</div></article>
           <article class="metric-card"><div class="metric-label">TOTAL INVESTED</div><div class="metric-value">${money(metrics.totalContributionsEur)}</div><div class="metric-foot">Sum of monthly contributions · EUR</div></article>
-          <article class="metric-card"><div class="metric-label">CURRENTLY INVESTED</div><div class="metric-value">${money(metrics.currentlyInvestedEur)}</div><div class="metric-foot">Total invested − sale proceeds · EUR</div></article>
+          <article class="metric-card"><div class="metric-label">CURRENTLY INVESTED</div><div class="metric-value">${displayMoney(metrics.currentlyInvestedEur)}</div><div class="metric-foot">Total invested − sold cost basis · EUR</div></article>
           <article class="metric-card"><div class="metric-label">UNREALISED PROFIT</div><div class="metric-value ${signedClass(metrics.unrealizedProfitEur)}">${displayMoney(metrics.unrealizedProfitEur)}</div><div class="metric-foot">${metrics.unrealizedProfitEur == null ? "Add sale cost basis to calculate profit" : "On current holdings"}</div></article>
           <article class="metric-card"><div class="metric-label">REALISED PROFIT</div><div class="metric-value ${signedClass(metrics.realizedProfitEur)}">${displayMoney(metrics.realizedProfitEur)}</div><div class="metric-foot">${metrics.realizedProfitEur == null ? "Add sale cost basis to calculate profit" : "Sale profit + fees + dividends / interest"}</div></article>
           <article class="metric-card"><div class="metric-label">PORTFOLIO XIRR</div><div class="metric-value">${percent(metrics.portfolioXirr)}</div><div class="metric-foot">Annualised · contributions dated mid-month</div></article>
