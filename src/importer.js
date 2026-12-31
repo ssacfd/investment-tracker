@@ -378,12 +378,29 @@ function parseWideWorkbook(workbook) {
   const withdrawalsSheet = sheetNamed(workbook, ["withdrawls", "withdrawals"]);
   const saleCostBasisSheet = sheetNamed(workbook, ["Sale_Cost_Basis"]);
   const incomeFeesSheet = sheetNamed(workbook, ["Income_Fees"]);
+  const reinvestedSheet = sheetNamed(workbook, ["Reinvested"]);
   const withdrawals = readWideSheet(withdrawalsSheet, "withdrawls", { optional: true });
   const saleCostBasis = readWideSheet(saleCostBasisSheet, "Sale_Cost_Basis", { optional: true });
   const incomeFees = readWideSheet(incomeFeesSheet, "Income_Fees", { optional: true, allowNegativeAmounts: true });
+  const reinvested = readWideSheet(reinvestedSheet, "Reinvested", { optional: true });
   checkMatchingInvestments(invested, withdrawals, "withdrawls");
   checkMatchingInvestments(invested, saleCostBasis, "Sale_Cost_Basis");
   checkMatchingInvestments(invested, incomeFees, "Income_Fees");
+  checkMatchingInvestments(invested, reinvested, "Reinvested");
+
+  if (reinvested) {
+    for (const [month, row] of reinvested.months) {
+      const investedRow = invested.months.get(month);
+      for (const investment of reinvested.investments) {
+        if (isCashInvestment(investment)) continue;
+        const amount = row.values.get(investment.key);
+        const contribution = investedRow?.values.get(investment.key) ?? 0;
+        if (amount > contribution + 0.005) {
+          throw new Error(`Reinvested amount for ${investment.name} in ${month} exceeds Summary_Invested.`);
+        }
+      }
+    }
+  }
 
   const namesByKey = new Map();
   const duplicateNames = new Set();
@@ -414,8 +431,13 @@ function parseWideWorkbook(workbook) {
     for (const investment of invested.investments) {
       if (isCashInvestment(investment)) continue;
       const contributionAmount = investedRow?.values.get(investment.key) ?? 0;
+      const reinvestedRow = reinvested?.months.get(month);
+      const reinvestedAmount = Math.min(reinvestedRow?.values.get(investment.key) ?? 0, contributionAmount);
       const contributionEur = investedRow
         ? eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur)
+        : 0;
+      const reinvestedContributionEur = reinvestedRow
+        ? eurAmount(reinvestedAmount, investment.currency, reinvestedRow.inrPerEur)
         : 0;
       const {
         weights: countryWeights,
@@ -427,8 +449,10 @@ function parseWideWorkbook(workbook) {
         month,
         investment: name,
         contribution: contributionEur,
+        reinvestedContribution: reinvestedContributionEur,
         originalCurrency: investment.currency,
         originalContribution: contributionAmount,
+        originalReinvestedContribution: reinvestedAmount,
         originalInrPerEur: investment.currency === "INR"
           ? Number.isFinite(currentRow.inrPerEur)
             ? currentRow.inrPerEur
@@ -458,14 +482,20 @@ function parseWideWorkbook(workbook) {
     for (const investment of invested.investments) {
       if (isCashInvestment(investment)) continue;
       const contributionAmount = investedRow.values.get(investment.key);
+      const reinvestedRow = reinvested?.months.get(month);
+      const reinvestedAmount = Math.min(reinvestedRow?.values.get(investment.key) ?? 0, contributionAmount);
       const { weights: countryWeights, reference: countryReference, url: countryReferenceUrl } = countryExposure(investment);
       const name = displayName(investment);
       monthly.push({
         month,
         investment: name,
         contribution: eurAmount(contributionAmount, investment.currency, investedRow.inrPerEur),
+        reinvestedContribution: reinvestedRow
+          ? eurAmount(reinvestedAmount, investment.currency, reinvestedRow.inrPerEur)
+          : 0,
         originalCurrency: investment.currency,
         originalContribution: contributionAmount,
+        originalReinvestedContribution: reinvestedAmount,
         originalInrPerEur: investment.currency === "INR" ? investedRow.inrPerEur : null,
         value: null,
         originalValue: null,
@@ -587,13 +617,15 @@ export function downloadTemplate() {
   ];
   const instructionRows = [
     "Local Investment Tracker — workbook template",
-    "Required sheets: Summary_Invested and Current_Value. Optional sheets: withdrawls, Sale_Cost_Basis, and Income_Fees.",
+    "Required sheets: Summary_Invested and Current_Value. Optional sheets: withdrawls, Sale_Cost_Basis, Income_Fees, and Reinvested.",
     "Replace the example investment names in row 1 with the same names in the same columns on every sheet.",
     "Column A is the month. Columns B:K are EUR amounts; columns L:AB are INR amounts. Column AE is INR per EUR (1 EUR equals this many INR).",
     "INR values are divided by the row's AE exchange rate to convert them to EUR.",
     "A column named Cash is excluded from investment performance calculations and shown separately using the latest Current_Value balance.",
     "INR investments are shown in the dashboard table as both their original INR amounts and EUR equivalents.",
-    "Summary_Invested contains new contributions for the month, not cumulative totals. Current_Value contains that month's holding values.",
+    "Summary_Invested contains all purchases for the month, including reinvested purchases, not cumulative totals. Current_Value contains that month's holding values.",
+    "Reinvested marks the portion of Summary_Invested purchases funded by sale proceeds. It may contain only months with reinvestment events; missing months count as zero. Use the same investment columns and currency as Summary_Invested.",
+    "Portfolio XIRR matches Reinvested purchases against sale proceeds from the same or earlier month. Unmatched amounts remain external cash flows.",
     "In withdrawls, enter the full sale proceeds for each investment in the month it was sold.",
     "In Sale_Cost_Basis, enter the original cost of the part sold, in the same currency as that investment's column.",
     "Optional sheets can include only event months and do not need a matching Current_Value row for every event.",
@@ -604,7 +636,7 @@ export function downloadTemplate() {
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(instructionRows.map((text) => [text])), "Read Me");
   const headerRow = [investmentHeaders];
-  for (const sheetName of ["Summary_Invested", "Current_Value", "withdrawls", "Sale_Cost_Basis", "Income_Fees"]) {
+  for (const sheetName of ["Summary_Invested", "Current_Value", "withdrawls", "Sale_Cost_Basis", "Income_Fees", "Reinvested"]) {
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(headerRow), sheetName);
   }
   XLSX.writeFile(workbook, "investment-tracker-template.xlsx");

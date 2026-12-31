@@ -155,7 +155,7 @@ table { width: 100%; border-collapse: collapse; text-align: left; }
 th { padding: 11px 16px; background: #f8f9f6; color: #89938b; font: 500 8px ui-monospace, monospace; letter-spacing: .1em; white-space: nowrap; }
 td { padding: 14px 16px; border-top: 1px solid #edf0ec; color: #4c5750; font-size: 11px; white-space: nowrap; }
 th:not(:first-child),td:not(:first-child) { text-align: right; }
-.investments-panel .table-wrap th:nth-child(3),.investments-panel .table-wrap td:nth-child(3) { width: 10%; padding-right: 9px; padding-left: 9px; }
+.investments-panel .table-wrap th:nth-child(5),.investments-panel .table-wrap td:nth-child(5) { width: 10%; padding-right: 9px; padding-left: 9px; }
 td:first-child,th:first-child { padding-left: 23px; }
 td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .rank { display: inline-block; width: 30px; color: #a0aaa2; font: 9px ui-monospace, monospace; }

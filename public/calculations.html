@@ -56,6 +56,7 @@
           <li>EUR is the reporting currency. For each INR cell, the exchange rate in that same sheet row is used: <code>EUR amount = INR amount ÷ INR per EUR</code>. EUR values are unchanged.</li>
           <li>The table shows EUR equivalents first and original INR values below them for INR investments. EUR total invested is the sum of contributions converted at each contribution row’s rate; current value uses the latest valuation row’s rate.</li>
           <li>INR profit components are calculated from original INR amounts first, then converted to EUR at the latest available valuation exchange rate. Absolute return is a ratio, so it is the same in both currencies. INR and EUR XIRR can differ because each uses its own dated cash flows.</li>
+          <li>External invested and reinvested amounts for INR holdings are calculated in INR first, then converted to EUR at the latest available valuation exchange rate.</li>
           <li>A column named <code>Cash</code> is excluded from investment totals, profit, XIRR, charts, transactions, and country allocation. Its latest <code>Current_Value</code> balance is shown separately as cash in EUR, using that row’s exchange rate if denominated in INR.</li>
         </ul>
       </section>
@@ -63,17 +64,19 @@
       <section>
         <h2>Portfolio value and invested amount</h2>
         <ul>
-          <li><strong>Total invested:</strong> add the monthly new contributions for an investment from <code>Summary_Invested</code>. This is not a cumulative workbook balance.</li>
+          <li><strong>Total invested:</strong> add the monthly purchases for an investment from <code>Summary_Invested</code>, including any reinvested amounts. This is not a cumulative workbook balance.</li>
+          <li><strong>Reinvested:</strong> optional <code>Reinvested</code> entries identify the part of monthly purchases funded by sale proceeds. Only event months are needed; missing months count as zero. Each amount must not exceed the matching <code>Summary_Invested</code> amount.</li>
+          <li><strong>External invested:</strong> total invested minus reinvested. Sale proceeds not marked as reinvested are not subtracted from this purchase breakdown.</li>
           <li><strong>Currently invested:</strong> total invested minus the cost basis of sold units. For INR investments, calculate the remaining basis in INR before converting it to EUR at the latest available valuation rate. If a sale has no cost basis, currently invested is unavailable for that investment and the portfolio summary.</li>
           <li><strong>Current value:</strong> use that investment’s latest available snapshot in <code>Current_Value</code>. Portfolio current value is the sum of each investment’s latest snapshot; cash is excluded.</li>
-          <li>A missing <code>Current_Value</code> row for a contribution month does not create a valuation for that month. Optional event sheets (<code>withdrawls</code>, <code>Sale_Cost_Basis</code>, and <code>Income_Fees</code>) may contain only months with events and do not need matching valuation rows.</li>
+          <li>A missing <code>Current_Value</code> row for a contribution month does not create a valuation for that month. Optional event sheets (<code>withdrawls</code>, <code>Sale_Cost_Basis</code>, <code>Income_Fees</code>, and <code>Reinvested</code>) may contain only months with events and do not need matching valuation rows.</li>
           <li>In investment details, <strong>cumulative invested</strong> is the running total of monthly contributions through each month, in EUR. The history is displayed newest-first.</li>
         </ul>
       </section>
 
       <section>
         <h2>Investment table: profit and absolute return</h2>
-        <p>The columns are total invested, currently invested, current value, realised, unrealised, dividends / interests, total profit, absolute return, and XIRR.</p>
+        <p>The columns are total invested, external invested, reinvested, currently invested, current value, realised, unrealised, dividends / interests, total profit, absolute return, and XIRR.</p>
         <ul>
           <li><strong>Realised:</strong> add each sale’s proceeds minus the entered cost basis for the portion sold, signed fees, dividends, and interest. Fees are negative entries in <code>Income_Fees</code>; dividends and interest are positive entries.</li>
           <li><strong>Unrealised:</strong> latest current value minus remaining cost basis. <code>Remaining cost basis = total invested − sold cost basis</code>.</li>
@@ -88,8 +91,9 @@
         <h2>XIRR and the performance charts</h2>
         <p>XIRR is the annualised money-weighted rate <code>r</code> that makes the dated cash flows’ net present value zero: <code>Σ amount ÷ (1 + r)<sup>days / 365</sup> = 0</code>. The app solves for the rate numerically. It returns no value if there is not at least one positive and one negative cash flow, or if a valid rate cannot be found.</p>
         <ul>
-          <li>Monthly contributions are negative cash flows dated on the 15th of the month.</li>
+          <li>Monthly purchases are negative cash flows dated on the 15th of the month.</li>
           <li>Sale proceeds, withdrawals, dividends, and interest are positive cash flows; fees are negative cash flows. Optional-sheet events are dated at the end of their month.</li>
+          <li>For portfolio XIRR, reinvested purchases are matched against sale proceeds from the same or an earlier month, oldest sale proceeds first. Matched amounts are internal transfers and excluded from portfolio cash flows. Unmatched reinvestments remain negative flows, and unmatched sale proceeds remain positive flows. Investment XIRR keeps each investment’s own purchases and sale proceeds.</li>
           <li>For a portfolio or investment’s final XIRR, the latest current-value snapshot is added as a positive cash flow on that month’s last day. For chart history, each month’s XIRR uses only cash flows through that month and that month’s current value; without a snapshot, that month has no XIRR point.</li>
           <li>INR investments have both an original-currency XIRR and an EUR-converted XIRR. The summary’s FX effect is the EUR XIRR minus the INR XIRR, in percentage points; it is indicative, not a formal return attribution.</li>
         </ul>

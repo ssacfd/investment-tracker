@@ -54,6 +54,71 @@ test("ranks assets by the primary field, using a secondary field for ties", () =
   );
 });
 
+test("excludes matched reinvested sales from portfolio XIRR but retains them in investment XIRR", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "Source fund",
+      contribution: 100,
+      value: 50,
+      currency: "EUR",
+      inrPerEur: 1,
+    },
+    {
+      month: "2025-01",
+      investment: "Destination fund",
+      contribution: 50,
+      reinvestedContribution: 50,
+      originalReinvestedContribution: 50,
+      value: 50,
+      currency: "EUR",
+      inrPerEur: 1,
+    },
+  ], [
+    { date: "2025-01-31", investment: "Source fund", type: "sale", amount: 50, currency: "EUR", inrPerEur: 1, costBasis: 50 },
+  ]);
+  const destination = result.assets.find(({ investment }) => investment === "Destination fund");
+
+  assert.equal(result.totalContributionsEur, 150);
+  assert.equal(result.externalInvestedEur, 100);
+  assert.equal(result.reinvestedEur, 50);
+  assert.equal(result.portfolioXirr, calculateXirr([
+    { date: "2025-01-15", amount: -100 },
+    { date: "2025-01-31", amount: 100 },
+  ]));
+  assert.ok(destination.xirr != null);
+});
+
+test("keeps reinvestments without enough prior sale proceeds as external portfolio cash flows", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "Source fund",
+      contribution: 100,
+      value: 70,
+      currency: "EUR",
+      inrPerEur: 1,
+    },
+    {
+      month: "2025-01",
+      investment: "Destination fund",
+      contribution: 50,
+      reinvestedContribution: 50,
+      originalReinvestedContribution: 50,
+      value: 50,
+      currency: "EUR",
+      inrPerEur: 1,
+    },
+  ], [
+    { date: "2025-01-31", investment: "Source fund", type: "sale", amount: 30, currency: "EUR", inrPerEur: 1, costBasis: 30 },
+  ]);
+
+  assert.equal(result.portfolioXirr, calculateXirr([
+    { date: "2025-01-15", amount: -120 },
+    { date: "2025-01-31", amount: 120 },
+  ]));
+});
+
 test("calculates realised and unrealised profit after a sale", () => {
   const result = calculatePortfolio([
     { month: "2024-01", investment: "Index fund", contribution: 100, value: 120, currency: "EUR", inrPerEur: 1, country: "Ireland" },
@@ -274,6 +339,34 @@ test("converts INR currently invested after subtracting sold cost basis in INR",
   assert.equal(asset.currentlyInvestedOriginal, 1000);
   assert.equal(asset.currentlyInvestedEur, 10);
   assert.equal(result.currentlyInvestedEur, 10);
+});
+
+test("converts INR external and reinvested purchases at the latest valuation rate", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "India ETF",
+      contribution: 100,
+      reinvestedContribution: 50,
+      value: 125,
+      originalCurrency: "INR",
+      originalContribution: 10000,
+      originalReinvestedContribution: 4000,
+      originalValue: 10000,
+      originalInrPerEur: 80,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+  ]);
+  const [asset] = result.assets;
+
+  assert.equal(asset.externalInvestedOriginal, 6000);
+  assert.equal(asset.originalReinvested, 4000);
+  assert.equal(asset.externalInvestedEur, 75);
+  assert.equal(asset.reinvestedEur, 50);
+  assert.equal(result.externalInvestedEur, 75);
+  assert.equal(result.reinvestedEur, 50);
 });
 
 test("calculates INR profit and absolute returns from original-currency cash flows", () => {
