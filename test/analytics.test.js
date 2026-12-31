@@ -221,6 +221,42 @@ test("converts zero-value INR holdings using their known contribution exchange r
   assert.equal(asset.unrealizedProfitEur, -1160);
 });
 
+test("converts INR currently invested after subtracting sale proceeds in INR", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "Fully sold INR fund",
+      contribution: 100,
+      value: 100,
+      originalCurrency: "INR",
+      originalContribution: 10000,
+      originalValue: 10000,
+      originalInrPerEur: 100,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+  ], [
+    {
+      date: "2025-02-28",
+      investment: "Fully sold INR fund",
+      type: "sale",
+      amount: 10000 / 90,
+      originalAmount: 10000,
+      originalCurrency: "INR",
+      currency: "EUR",
+      inrPerEur: 1,
+      costBasis: 10000 / 90,
+      originalCostBasis: 10000,
+    },
+  ]);
+  const [asset] = result.assets;
+
+  assert.equal(asset.currentlyInvestedOriginal, 0);
+  assert.equal(asset.currentlyInvestedEur, 0);
+  assert.equal(result.currentlyInvestedEur, 0);
+});
+
 test("calculates INR profit and absolute returns from original-currency cash flows", () => {
   const result = calculatePortfolio([
     {

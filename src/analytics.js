@@ -257,6 +257,10 @@ export function calculatePortfolio(monthly, transactions = []) {
       ? null
       : totalProfitOriginal / holding.originalContribution;
     const totalProfitEur = realizedProfitEur + unrealizedProfitEur;
+    const currentlyInvestedOriginal = holding.originalContribution - holding.originalSaleProceeds;
+    const currentlyInvestedEur = holding.originalCurrency === "INR"
+      ? convertProfitEur(currentlyInvestedOriginal)
+      : holding.contributionEur - holding.saleProceedsEur;
     return {
       investment: holding.investment,
       originalCurrency: holding.originalCurrency,
@@ -269,8 +273,8 @@ export function calculatePortfolio(monthly, transactions = []) {
       countryReferenceUrl: latest?.countryReferenceUrl ?? null,
       latestMonth: latest?.month ?? null,
       contributionEur: holding.contributionEur,
-      currentlyInvestedEur: holding.contributionEur - holding.saleProceedsEur,
-      currentlyInvestedOriginal: holding.originalContribution - holding.originalSaleProceeds,
+      currentlyInvestedEur,
+      currentlyInvestedOriginal,
       remainingCostBasisEur: holding.originalCurrency === "INR"
         ? convertProfitEur(remainingOriginalCostBasis)
         : holding.contributionEur - holding.soldCostBasisEur,
