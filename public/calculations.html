@@ -55,8 +55,8 @@
         <ul>
           <li>EUR is the reporting currency. Each INR amount is converted using that sheet row’s exchange rate: <code>EUR = INR ÷ INR per EUR</code>.</li>
           <li>A column named <code>Cash</code> is kept out of investment totals, charts, profit, XIRR, transactions, and country allocation. Its latest <code>Current_Value</code> balance is shown separately as a EUR cash balance.</li>
-          <li>INR investments appear in two table rows: original INR invested/current values and returns, then the EUR equivalents with EUR-converted returns.</li>
-          <li>The INR row also shows profit, absolute return, and XIRR calculated from original INR contributions, values, and cash flows. These figures are distinct from the EUR-converted returns immediately below.</li>
+          <li>INR investments show original INR invested/current values and returns above their EUR equivalents in the same table row.</li>
+          <li>Profit, absolute return, and XIRR are shown separately in each currency, using that currency’s contributions, values, and cash flows.</li>
         </ul>
       </section>
 
@@ -86,9 +86,9 @@
       <section>
         <h2>XIRR and the performance chart</h2>
         <p>XIRR is the annualised money-weighted return that solves <code>Σ cash flow ÷ (1 + rate)<sup>years</sup> = 0</code>. Monthly contributions are treated as cash outflows dated on the 15th. Sale proceeds, withdrawals, and positive income are inflows; fees are negative cash flows. These sheet-based cash flows are dated at month-end. The portfolio’s value at the end of the latest valuation month is added as the final inflow.</p>
-        <p>The overview chart combines total portfolio current value, cumulative contributions, and XIRR across all investments. A separate interactive chart below the investment table starts with those same portfolio totals and allows selected investments to be compared. At 1× it fits the full history, and the zoom control sits beneath it. The chart recalculates portfolio XIRR at each month-end using cash flows through that date and that month’s portfolio value. EUR value and cumulative contributions use the left axis; XIRR uses the percentage axis on the right. Months without a current-value snapshot have no XIRR point.</p>
+        <p>The overview chart combines total portfolio current value, cumulative contributions, and XIRR across all investments. A separate interactive chart below the investment table starts with those same portfolio totals and allows selected investments to be compared. It uses a responsive, full-timeline layout with the same readable axes as the overview chart and no zoom control. The chart recalculates portfolio XIRR at each month-end using cash flows through that date and that month’s portfolio value. EUR value and cumulative contributions use the left axis; XIRR uses the percentage axis on the right. Months without a current-value snapshot have no XIRR point.</p>
         <p>For INR investments, the summary also shows XIRR calculated in INR, XIRR calculated in EUR, and their difference in percentage points as an FX-effect comparison. This difference is an indicative comparison, not a formal return attribution.</p>
-        <p>Chart lines can be toggled in the legend. Use the zoom slider and horizontal scroll/Shift-drag to inspect the timeline; hover or use arrow keys to inspect values. Each investment detail view includes its own invested, current-value, and EUR XIRR chart.</p>
+        <p>Chart lines can be toggled in the legend. Hover or use arrow keys to inspect values. Each investment detail view uses the same full-timeline chart style and includes its invested, current-value, and EUR XIRR series.</p>
       </section>
 
       <section>

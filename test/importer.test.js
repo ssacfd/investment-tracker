@@ -329,16 +329,31 @@ test("imports positive income and negative fees and includes them in returns", (
   assert.equal(analysis.inrPortfolioXirr, analysis.assets.find((asset) => asset.investment === "India ETF").inrXirr);
 });
 
-test("requires every optional-sheet entry to have a current-value snapshot", () => {
+test("imports sparse optional-sheet entries without a same-month current-value snapshot", () => {
   const workbook = XLSX.utils.book_new();
-  const onlyJanuary = [{ month: "2024-01", eurAmounts: [100], inrAmounts: [9000] }];
-  XLSX.utils.book_append_sheet(workbook, matrixSheet(onlyJanuary), "Summary_Invested");
-  XLSX.utils.book_append_sheet(workbook, matrixSheet(onlyJanuary), "Current_Value");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-01", eurAmounts: [100], inrAmounts: [9000] },
+    { month: "2024-03", eurAmounts: [50], inrAmounts: [0] },
+  ]), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-01", eurAmounts: [120], inrAmounts: [9900] },
+    { month: "2024-03", eurAmounts: [160], inrAmounts: [10800] },
+  ]), "Current_Value");
   XLSX.utils.book_append_sheet(workbook, matrixSheet([
     { month: "2024-02", eurAmounts: [10], inrAmounts: [0] },
   ]), "withdrawls");
-  assert.throws(
-    () => parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" })),
-    /withdrawls lists 2024-02, but Current_Value has no snapshot/,
-  );
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-02", eurAmounts: [5], inrAmounts: [0] },
+  ]), "Sale_Cost_Basis");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2024-02", eurAmounts: [2], inrAmounts: [0] },
+  ]), "Income_Fees");
+
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+
+  assert.deepEqual([...new Set(data.monthly.map((row) => row.month))], ["2024-01", "2024-03"]);
+  assert.deepEqual(data.transactions.map(({ date, type, amount, costBasis }) => ({ date, type, amount, costBasis })), [
+    { date: "2024-02-29", type: "sale", amount: 10, costBasis: 5 },
+    { date: "2024-02-29", type: "income", amount: 2, costBasis: null },
+  ]);
 });

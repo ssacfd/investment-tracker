@@ -16,9 +16,6 @@ let sortBy = "profit";
 let selectedChartInvestments = new Set();
 let visibleChartMetrics = new Set(["invested", "value", "xirr"]);
 const hiddenChartSeries = new Set();
-let chartZoom = 1;
-let detailChartZoom = 1;
-let chartScrollLeft = 0;
 
 const isCashName = (name) => String(name ?? "").trim().replace(/\s+\((EUR|INR)\)$/i, "").toLowerCase() === "cash";
 
@@ -316,20 +313,19 @@ function createAssetPerformanceSeries(asset) {
 }
 
 function interactiveChartMarkup(id, history, series, {
-  zoom = 1,
   selectionControls = "",
   metricControls = true,
 } = {}) {
   if (!history.length) return '<div class="chart-empty">Import monthly values to see your portfolio history.</div>';
   const height = 250;
-  const left = 58;
-  const right = 54;
+  const left = 54;
+  const right = 48;
   const top = 14;
   const bottom = 34;
-  const width = Math.max(720, history.length * 52);
+  const width = 720;
   const x = (index) => left + (history.length === 1 ? 0 : index * (width - left - right) / (history.length - 1));
   const numericValues = series
-    .filter((item) => item.metric !== "xirr")
+    .filter((item) => !item.metric.startsWith("xirr"))
     .flatMap((item) => item.values)
     .filter(Number.isFinite);
   const minValue = Math.min(0, ...numericValues);
@@ -382,31 +378,27 @@ function interactiveChartMarkup(id, history, series, {
       ${metricControls ? `<div class="chart-measure-toggles" role="group" aria-label="Visible chart measurements">
         ${[["invested", "Invested"], ["value", "Current value"], ["xirr", "XIRR"]].map(([key, label]) => `<button type="button" class="chart-toggle ${visibleChartMetrics.has(key) ? "is-active" : ""}" data-chart-metric="${key}" aria-pressed="${visibleChartMetrics.has(key)}">${label}</button>`).join("")}
       </div>` : ""}
-      <span class="chart-help">Scroll or Shift-drag to pan · hover or use arrow keys to inspect</span>
+      <span class="chart-help">Hover or use arrow keys to inspect</span>
     </div>
-    <div class="chart-scroll" data-chart-scroll><div class="chart-canvas interactive-chart-canvas">
-      <svg id="${id}" class="line-chart interactive-chart" viewBox="0 0 ${width} ${height}" style="width:100%;min-width:${zoom > 1 ? `${zoom * 100}%` : "0"};max-width:none" role="slider" tabindex="0" aria-label="Investment performance. EUR values use the left axis and XIRR uses the right axis. Use arrow keys to inspect months." aria-valuemin="0" aria-valuemax="${history.length - 1}" aria-valuenow="0">
+    <div class="chart-canvas interactive-chart-canvas">
+      <svg id="${id}" class="line-chart interactive-chart" viewBox="0 0 ${width} ${height}" style="width:100%;max-width:none" role="slider" tabindex="0" aria-label="Investment performance. EUR values use the left axis and XIRR uses the right axis. Use arrow keys to inspect months." aria-valuemin="0" aria-valuemax="${history.length - 1}" aria-valuenow="0">
         ${grid}${lines}${labels}<line class="chart-crosshair-line chart-interactive-crosshair" visibility="hidden"/>
-      </svg><div class="chart-hover-tooltip" data-chart-tooltip hidden></div></div></div>
-    <label class="chart-zoom-control">Zoom <input type="range" min="1" max="4" step="1" value="${zoom}" data-chart-zoom aria-label="Chart zoom"><span>${zoom}×</span></label>
-    <div class="chart-legend-scroll"><div class="chart-series-legend" aria-label="Toggle chart lines">${legend}</div></div>`;
+      </svg><div class="chart-hover-tooltip" data-chart-tooltip hidden></div></div>
+    <div class="chart-series-legend" aria-label="Toggle chart lines">${legend}</div>`;
 }
 
 function bindInteractiveChart(id, history, series) {
   const svg = document.getElementById(id);
   if (!svg || !history.length) return;
-  const scroll = svg.closest("[data-chart-scroll]");
   const tooltip = svg.parentElement.querySelector("[data-chart-tooltip]");
   const crosshair = svg.querySelector(".chart-interactive-crosshair");
   const view = svg.viewBox.baseVal;
-  const left = 58;
-  const right = 54;
+  const left = 54;
+  const right = 48;
   const top = 14;
   const bottom = 34;
   const width = view.width;
   const height = view.height;
-  scroll.addEventListener("scroll", () => { chartScrollLeft = scroll.scrollLeft; });
-  if (id === "detailed-performance-chart") scroll.scrollLeft = chartScrollLeft;
   const x = (index) => left + (history.length === 1 ? 0 : index * (width - left - right) / (history.length - 1));
   const updateAt = (index, clientX, clientY) => {
     const pointX = x(index);
@@ -431,7 +423,6 @@ function bindInteractiveChart(id, history, series) {
     return Math.round(fraction * (history.length - 1));
   };
   svg.addEventListener("pointermove", (event) => {
-    if (scroll.dataset.panning === "true") return;
     updateAt(nearestIndex(event.clientX), event.clientX, event.clientY);
   });
   svg.addEventListener("pointerleave", () => {
@@ -449,21 +440,7 @@ function bindInteractiveChart(id, history, series) {
       updateAt(index, bounds.left + x(index) / width * bounds.width, bounds.top + bounds.height / 2);
     }
   });
-  scroll.addEventListener("pointerdown", (event) => {
-    if (!event.shiftKey || event.button !== 0) return;
-    scroll.dataset.panning = "true";
-    scroll.dataset.panStartX = String(event.clientX);
-    scroll.dataset.panStartLeft = String(scroll.scrollLeft);
-    scroll.setPointerCapture(event.pointerId);
-  });
-  scroll.addEventListener("pointermove", (event) => {
-    if (scroll.dataset.panning !== "true") return;
-    scroll.scrollLeft = Number(scroll.dataset.panStartLeft) + Number(scroll.dataset.panStartX) - event.clientX;
-  });
-  const endPan = () => { scroll.dataset.panning = "false"; };
-  scroll.addEventListener("pointerup", endPan);
-  scroll.addEventListener("pointercancel", endPan);
-  scroll.closest(".panel, .detail-section")?.querySelectorAll("[data-series-toggle]").forEach((button) => {
+  svg.closest(".panel, .detail-section")?.querySelectorAll("[data-series-toggle]").forEach((button) => {
     button.addEventListener("click", () => {
       const seriesId = button.dataset.seriesToggle;
       const hidden = hiddenChartSeries.has(seriesId);
@@ -500,6 +477,7 @@ function assetRows(assets) {
     const investmentName = escapeHtml(asset.investment);
     const country = escapeHtml(asset.country);
     const rank = String(index + 1).padStart(2, "0");
+    const currencyStack = (inr, eur, inrClass = "", eurClass = "") => `<span class="currency-stack"><span class="currency-stack-primary ${inrClass}"><small>INR</small>${inr}</span><span class="currency-stack-secondary ${eurClass}"><small>EUR</small>${eur}</span></span>`;
     const eurRow = `<tr>
       <td><span class="rank">${asset.originalCurrency === "INR" ? "&nbsp;" : rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details in EUR">${investmentName}</button><span class="asset-country">${asset.originalCurrency === "INR" ? `EUR equivalent · ${country}` : country}</span></td>
       <td>${money(asset.contributionEur)}</td>
@@ -510,15 +488,15 @@ function assetRows(assets) {
       <td class="${signedClass(asset.realizedProfitEur)}">${displayMoney(asset.realizedProfitEur)}</td>
     </tr>`;
     if (asset.originalCurrency !== "INR") return eurRow;
-    return `<tr class="inr-currency-row">
-      <td><span class="rank">${rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details in INR">${investmentName}</button><span class="asset-country">INR amounts · ${country}</span></td>
-      <td>${moneyInr(asset.originalContribution)}</td>
-      <td>${moneyInr(asset.originalValue)}</td>
-      <td class="${signedClass(asset.totalProfitOriginal)}">${asset.totalProfitOriginal == null ? "—" : moneyInr(asset.totalProfitOriginal)}</td>
-      <td class="${signedClass(asset.absoluteReturnOriginalPct)}">${percent(asset.absoluteReturnOriginalPct)}</td>
-      <td class="${signedClass(asset.inrXirr)}">${percent(asset.inrXirr)}</td>
-      <td class="${signedClass(asset.realizedProfitOriginal)}">${asset.realizedProfitOriginal == null ? "—" : moneyInr(asset.realizedProfitOriginal)}</td>
-    </tr>${eurRow}`;
+    return `<tr class="inr-investment-row">
+      <td><span class="rank">${rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details">${investmentName}</button><span class="asset-country">INR above · EUR equivalent below · ${country}</span></td>
+      <td>${currencyStack(moneyInr(asset.originalContribution), money(asset.contributionEur))}</td>
+      <td>${currencyStack(moneyInr(asset.originalValue), money(asset.valueEur))}</td>
+      <td>${currencyStack(asset.totalProfitOriginal == null ? "—" : moneyInr(asset.totalProfitOriginal), displayMoney(asset.totalProfitEur), signedClass(asset.totalProfitOriginal), signedClass(asset.totalProfitEur))}</td>
+      <td>${currencyStack(percent(asset.absoluteReturnOriginalPct), percent(asset.absoluteReturnPct), signedClass(asset.absoluteReturnOriginalPct), signedClass(asset.absoluteReturnPct))}</td>
+      <td>${currencyStack(percent(asset.inrXirr), percent(asset.xirr), signedClass(asset.inrXirr), signedClass(asset.xirr))}</td>
+      <td>${currencyStack(asset.realizedProfitOriginal == null ? "—" : moneyInr(asset.realizedProfitOriginal), displayMoney(asset.realizedProfitEur), signedClass(asset.realizedProfitOriginal), signedClass(asset.realizedProfitEur))}</td>
+    </tr>`;
   }).join("");
 }
 
@@ -576,7 +554,7 @@ function showInvestmentDetails(asset) {
     : escapeHtml(asset.countryReference ?? "");
   dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">INVESTMENT DETAILS</p><h2>${escapeHtml(asset.investment)}</h2><p class="detail-subtitle">Invested ${money(asset.contributionEur)} · Current value ${money(asset.valueEur)} · Absolute return ${percent(asset.absoluteReturnPct)} · XIRR ${percent(asset.xirr)}</p></div><button class="dialog-close" aria-label="Close details">×</button></div>
     ${asset.countryWeights.length > 1 || asset.countryWeights[0]?.country !== "Unallocated" ? `<section class="detail-section"><h3>Estimated country allocation of invested value</h3><div class="detail-table-wrap"><table><thead><tr><th>COUNTRY / REGION</th><th>INDEX WEIGHT</th><th>INVESTED AMOUNT</th></tr></thead><tbody>${countryRows}</tbody></table></div><p class="detail-note">${source ? `Reference: ${source}. ` : ""}Benchmark index weights are indicative, not a live breakdown of this specific fund. “Other” groups countries not listed individually.</p></section>` : ""}
-    <section class="detail-section"><h3>Investment history chart</h3>${interactiveChartMarkup("investment-history-chart", asset.history, createAssetPerformanceSeries(asset), { zoom: detailChartZoom, metricControls: false })}</section>
+    <section class="detail-section"><h3>Investment history chart</h3>${interactiveChartMarkup("investment-history-chart", asset.history, createAssetPerformanceSeries(asset), { metricControls: false })}</section>
     <section class="detail-section"><h3>Monthly history & transactions</h3><div class="detail-table-wrap"><table><thead><tr><th>MONTH</th><th>INVESTED</th><th>CUMULATIVE INVESTED</th><th>SALE PROCEEDS</th><th>WITHDRAWN</th><th>DIVIDENDS / INTEREST</th><th>FEES</th><th>COST BASIS</th><th>CURRENT VALUE</th></tr></thead><tbody>${historyRows || '<tr><td colspan="9">No monthly history available.</td></tr>'}</tbody></table></div></section>`;
   dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
   dialog.onclick = (event) => {
@@ -584,11 +562,6 @@ function showInvestmentDetails(asset) {
   };
   dialog.showModal();
   bindInteractiveChart("investment-history-chart", asset.history, createAssetPerformanceSeries(asset));
-  dialog.querySelector("[data-chart-zoom]")?.addEventListener("change", (event) => {
-    detailChartZoom = Number(event.target.value);
-    dialog.close();
-    showInvestmentDetails(asset);
-  });
 }
 
 function render() {
@@ -670,7 +643,7 @@ function render() {
         </section>
 
         <section class="panel performance-panel additional-performance-panel"><div class="panel-heading"><div><p class="eyebrow">INVESTMENT COMPARISON</p><h2>Portfolio and selected investments</h2><p class="section-copy">${escapeHtml(chartSelectionDescription)}</p></div><span class="period-pill">${metrics.history.length ? `${metrics.history.length} MONTHS` : "MONTHLY VIEW"}</span></div>
-          ${interactiveChartMarkup("detailed-performance-chart", metrics.history, performanceSeries, { zoom: chartZoom, selectionControls })}
+          ${interactiveChartMarkup("detailed-performance-chart", metrics.history, performanceSeries, { selectionControls })}
         </section>
 
         <footer class="footer"><div><span class="footer-logo">P</span><span>Built for a more considered view of your wealth.</span></div><div class="footer-actions">${hasData ? '<button class="text-button danger-button" id="clear-button">Clear local portfolio</button>' : ""}<a class="text-button" href="/calculations.html">How values are calculated</a><span>EUR reporting · Local storage only</span></div></footer>
@@ -699,10 +672,6 @@ function render() {
       }
       render();
     });
-  });
-  document.querySelector("[data-chart-zoom]")?.addEventListener("change", (event) => {
-    chartZoom = Number(event.target.value);
-    render();
   });
   document.querySelectorAll(".asset-link").forEach((button) => {
     button.addEventListener("click", () => {

@@ -385,18 +385,6 @@ function parseWideWorkbook(workbook) {
   checkMatchingInvestments(invested, saleCostBasis, "Sale_Cost_Basis");
   checkMatchingInvestments(invested, incomeFees, "Income_Fees");
 
-  for (const sheet of [
-    { name: "withdrawls", data: withdrawals },
-    { name: "Sale_Cost_Basis", data: saleCostBasis },
-  ]) {
-    if (!sheet.data) continue;
-    for (const month of sheet.data.months.keys()) {
-      if (!current.months.has(month)) {
-        throw new Error(`${sheet.name} lists ${month}, but Current_Value has no snapshot for that month.`);
-      }
-    }
-  }
-
   const namesByKey = new Map();
   const duplicateNames = new Set();
   for (const investment of invested.investments) {
@@ -602,6 +590,7 @@ export function downloadTemplate() {
     "Summary_Invested contains new contributions for the month, not cumulative totals. Current_Value contains that month's holding values.",
     "In withdrawls, enter the full sale proceeds for each investment in the month it was sold.",
     "In Sale_Cost_Basis, enter the original cost of the part sold, in the same currency as that investment's column.",
+    "Optional sheets can include only event months and do not need a matching Current_Value row for every event.",
     "You may omit withdrawls, Sale_Cost_Basis, and Income_Fees. Without Sale_Cost_Basis, realised and unrealised profit are unavailable for investments with sales.",
     "In Income_Fees, enter dividends and interest as positive amounts and fees as negative amounts. The sheet uses the same monthly investment matrix and exchange-rate layout.",
     "Column AC (monthly sum) and AD are ignored. Country estimates use INR currency and recognized index investment names; other EUR investments are Unallocated.",

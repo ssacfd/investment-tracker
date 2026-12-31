@@ -75,8 +75,8 @@ h2 { font: 600 16px system-ui, sans-serif; letter-spacing: -.035em; margin: 0; }
 .subtle-label { padding-top: 5px; font-size: 8px; white-space: nowrap; }
 .line-chart { display: block; width: 100%; height: 220px; margin-top: 12px; overflow: visible; }
 .grid-line { stroke: #edf0ec; stroke-width: 1; }
-.axis-label { fill: #9aa29c; font: 9px ui-monospace, monospace; }
-.axis-label-right { fill: #bf6943; }
+.axis-label { fill: #77827a; font: 9px ui-monospace, monospace; }
+.axis-label-right { fill: #a65232; }
 .chart-line { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .value-line { stroke: #347962; }
 .contributions-line { stroke: #c5a268; stroke-width: 2; stroke-dasharray: 4 5; }
@@ -105,28 +105,21 @@ h2 { font: 600 16px system-ui, sans-serif; letter-spacing: -.035em; margin: 0; }
 .investment-select-toggle,.chart-toggle { padding: 6px 9px; border: 1px solid #e4e9e3; border-radius: 20px; color: #657168; background: #fff; font-size: 9px; cursor: pointer; white-space: nowrap; }
 .investment-select-toggle.is-active,.chart-toggle.is-active { border-color: #9ab8a7; color: #245c49; background: #eaf2ec; }
 .chart-measure-toggles { display: flex; flex-wrap: wrap; gap: 6px; }
-.chart-zoom-control { display: flex; align-items: center; gap: 8px; color: #78817b; font-size: 9px; }
-.chart-zoom-control { margin: 8px 0 0; }
-.chart-zoom-control input { width: min(220px, 42vw); accent-color: var(--green); }
-.chart-zoom-control span { color: #4a5a50; font: 500 9px ui-monospace, monospace; }
-.chart-help { color: #929b94; font-size: 9px; }
-.chart-scroll { max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; cursor: grab; }
-.chart-scroll[data-panning="true"] { cursor: grabbing; user-select: none; }
-.chart-canvas { position: relative; width: max-content; }
-.interactive-chart { margin: 0; touch-action: pan-x pan-y; }
+.chart-help { color: #738077; font-size: 10px; }
+.chart-canvas { position: relative; width: 100%; }
 .interactive-chart-canvas { width: 100%; }
-.interactive-chart { height: 280px; }
-.interactive-line { fill: none; stroke: var(--series-color); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.interactive-chart { height: 220px; margin: 12px 0 0; touch-action: pan-y; }
+.interactive-chart:focus-visible { outline: 2px solid #6ea488; outline-offset: 3px; }
+.interactive-line { fill: none; stroke: var(--series-color); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .invested-series-line { stroke-dasharray: 4 4; }
 .xirr-series-line { stroke-dasharray: 2 4; stroke-width: 2.4; }
 .inr-series-line { opacity: .48; stroke-width: 1.35; stroke-dasharray: 3 4; }
-.inr-series-legend { opacity: .68; font-size: 8px !important; }
+.inr-series-legend { opacity: .85; }
 .xirr-inr-legend-swatch { opacity: .55; border-top: 1px dashed var(--series-color); background: transparent !important; }
 .chart-crosshair-line { pointer-events: none; }
 .chart-hover-tooltip { position: absolute; z-index: 2; max-width: 225px; padding: 8px 10px; border: 1px solid #dfe6df; border-radius: 6px; color: #46564b; background: #fff; box-shadow: 0 3px 10px #24372d22; font-size: 9px; line-height: 1.5; white-space: pre-line; pointer-events: none; }
-.chart-legend-scroll { max-height: 90px; overflow-y: auto; margin: 9px 0 0; }
-.chart-series-legend { display: flex; flex-wrap: wrap; gap: 6px; }
-.chart-series-legend button { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 7px; border: 1px solid transparent; border-radius: 5px; color: #627068; background: transparent; font-size: 9px; text-align: left; cursor: pointer; }
+.chart-series-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 9px; }
+.chart-series-legend button { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 7px; border: 1px solid transparent; border-radius: 5px; color: #4f5f55; background: transparent; font-size: 10px; text-align: left; cursor: pointer; }
 .chart-series-legend button:hover { border-color: #e5eae4; background: #fafbf9; }
 .chart-series-legend button.is-hidden { opacity: .42; text-decoration: line-through; }
 .chart-series-legend i { width: 13px; height: 2px; flex: 0 0 13px; background: var(--series-color); }
@@ -167,10 +160,11 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .asset-link { padding: 0; border: 0; background: none; color: #354139; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 .asset-link:hover { color: var(--green); text-decoration: underline; }
 .asset-country { display: block; padding-left: 30px; padding-top: 4px; color: #98a199; font-size: 9px; }
-.currency-row-note { color: #98a199; font-size: 9px; font-style: italic; }
-.currency-row-note { color: #98a199; font-size: 9px; font-style: italic; }
-.inr-currency-row td { font-size: 9px; opacity: .68; padding-top: 9px; padding-bottom: 9px; }
-.inr-currency-row .asset-link { color: #79867d; }
+.currency-stack { display: flex; flex-direction: column; gap: 4px; white-space: nowrap; }
+.currency-stack > span { display: block; line-height: 1.25; }
+.currency-stack small { display: inline-block; width: 26px; color: #78847b; font: 500 8px ui-monospace, monospace; }
+.currency-stack-secondary { color: #657269; font-size: 10px; }
+.inr-investment-row td { padding-top: 10px; padding-bottom: 10px; }
 .investment-types-panel { padding: 21px 22px 18px; min-height: 328px; }
 .investment-chart-month { margin: 11px 0 0 54px; color: #89938b; font-size: 9px; }
 .investment-type-line { fill: none; stroke: var(--series-color); stroke-width: 2; }
@@ -201,7 +195,6 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .detail-section + .detail-section { border-top: 1px solid var(--line); }
 .detail-section h3 { margin: 0 0 12px; font: 600 13px system-ui, sans-serif; }
 .detail-section .chart-controls { margin-top: 0; }
-.detail-section .chart-legend-scroll { max-height: 70px; }
 .detail-table-wrap { width: 100%; overflow-x: auto; border: 1px solid #edf0ec; border-radius: 7px; }
 .detail-table-wrap table { min-width: 560px; }
 .detail-table-wrap th { background: #f8f9f6; }
