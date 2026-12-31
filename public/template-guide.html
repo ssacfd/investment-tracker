@@ -90,6 +90,7 @@
       <section>
         <h2>What happens to XIRR?</h2>
         <p><code>Profits_Reinvested</code> is only a breakdown of the source of purchases. It does not change or offset any cash flows. Portfolio and investment XIRR continue to use all recorded purchases, sales, withdrawals, dividends, interest, fees, and the latest current value. The app does not infer a transfer between investments from the profit entries.</p>
+        <p>For a future external-money portfolio XIRR, deposits into and withdrawals out of the whole portfolio would need to be recorded separately from internal purchases and sales. The current workbook does not collect those outside cash flows, so its XIRR remains based on the existing purchase and sale entries.</p>
       </section>
 
       <section>
@@ -98,6 +99,7 @@
           <li><strong>Total invested:</strong> all purchases in <code>Summary_Invested</code>.</li>
           <li><strong>Profit reinvested:</strong> the amounts entered in <code>Profits_Reinvested</code>.</li>
           <li><strong>Own money invested:</strong> total invested minus profit reinvested.</li>
+          <li><strong>Absolute return:</strong> total profit divided by own money invested. This cumulative percentage is not annualised and does not replace XIRR.</li>
           <li><strong>Currently invested:</strong> total purchase basis minus the cost basis of units sold; it is different from own money invested.</li>
         </ul>
       </section>

@@ -89,6 +89,45 @@ test("profit-reinvested amounts do not affect portfolio or investment XIRR", () 
   assert.equal(destination.xirr, baseline.assets.find(({ investment }) => investment === "Destination fund").xirr);
 });
 
+test("absolute return uses own money invested after profit reinvestment", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "Euro fund",
+      contribution: 100,
+      reinvestedContribution: 20,
+      originalReinvestedContribution: 20,
+      value: 120,
+      currency: "EUR",
+      inrPerEur: 1,
+    },
+    {
+      month: "2025-01",
+      investment: "India fund",
+      contribution: 100,
+      reinvestedContribution: 20,
+      originalReinvestedContribution: 2000,
+      value: 120,
+      originalCurrency: "INR",
+      originalContribution: 10000,
+      originalValue: 12000,
+      originalInrPerEur: 100,
+      currency: "EUR",
+      inrPerEur: 1,
+    },
+  ]);
+  const euroFund = result.assets.find(({ investment }) => investment === "Euro fund");
+  const indiaFund = result.assets.find(({ investment }) => investment === "India fund");
+
+  assert.equal(euroFund.externalInvestedEur, 80);
+  assert.equal(euroFund.totalProfitEur, 20);
+  assert.equal(euroFund.absoluteReturnPct, 0.25);
+  assert.equal(indiaFund.externalInvestedOriginal, 8000);
+  assert.equal(indiaFund.totalProfitOriginal, 2000);
+  assert.equal(indiaFund.absoluteReturnOriginalPct, 0.25);
+  assert.equal(indiaFund.absoluteReturnPct, 0.25);
+});
+
 test("profit-reinvested amounts are not compared with sale proceeds", () => {
   const rows = [
     {

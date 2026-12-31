@@ -264,9 +264,6 @@ export function calculatePortfolio(monthly, transactions = []) {
       ? convertProfitEur(holding.originalDividendsInterest)
       : holding.dividendsInterestEur;
     const totalProfitOriginal = holding.originalRealizedProfit + unrealizedProfitOriginal;
-    const absoluteReturnOriginalPct = holding.originalContribution === 0
-      ? null
-      : totalProfitOriginal / holding.originalContribution;
     const totalProfitEur = realizedProfitEur + unrealizedProfitEur;
     const currentlyInvestedOriginal = holding.hasUnpricedSales
       ? null
@@ -283,6 +280,12 @@ export function calculatePortfolio(monthly, transactions = []) {
     const externalInvestedEur = holding.originalCurrency === "INR"
       ? convertProfitEur(externalInvestedOriginal)
       : holding.contributionEur - holding.reinvestedEur;
+    const absoluteReturnOriginalPct = externalInvestedOriginal === 0
+      ? null
+      : totalProfitOriginal / externalInvestedOriginal;
+    const absoluteReturnPct = externalInvestedEur === 0
+      ? null
+      : totalProfitEur / externalInvestedEur;
     return {
       investment: holding.investment,
       originalCurrency: holding.originalCurrency,
@@ -320,11 +323,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       realizedProfitEur: holding.hasUnpricedSales ? null : realizedProfitEur,
       unrealizedProfitEur: holding.hasUnpricedSales ? null : unrealizedProfitEur,
       totalProfitEur: holding.hasUnpricedSales ? null : totalProfitEur,
-      absoluteReturnPct: holding.hasUnpricedSales
-        ? null
-        : holding.originalCurrency === "INR"
-          ? absoluteReturnOriginalPct
-          : holding.contributionEur === 0 ? null : totalProfitEur / holding.contributionEur,
+      absoluteReturnPct: holding.hasUnpricedSales ? null : absoluteReturnPct,
       profitAvailable: !holding.hasUnpricedSales,
       xirr: calculateXirr([
         ...holding.flows,

@@ -82,7 +82,7 @@
           <li><strong>Unrealised:</strong> latest current value minus remaining cost basis. <code>Remaining cost basis = total invested − sold cost basis</code>.</li>
           <li><strong>Dividends / interests:</strong> sum positive dividend and interest entries from <code>Income_Fees</code>. This column is a breakdown of the amounts already included in realised profit.</li>
           <li><strong>Total profit:</strong> <code>realised + unrealised</code>.</li>
-          <li><strong>Absolute return:</strong> <code>total profit ÷ total invested</code>. It is a cumulative percentage, not an annualised rate. It is unavailable when total invested is zero.</li>
+          <li><strong>Absolute return:</strong> <code>total profit ÷ own money invested</code>, where <code>own money invested = total invested − profit reinvested</code>. This shows cumulative profit relative to purchases not marked as funded by reinvested profit; it is not annualised and does not account for the timing of deposits or withdrawals. It is unavailable when own money invested is zero.</li>
           <li>If a sale has no cost basis, the sale’s gain cannot be determined, so realised, unrealised, total profit, and absolute return are unavailable for that investment. Sale proceeds still count as positive cash flows for XIRR.</li>
         </ul>
       </section>
@@ -96,6 +96,7 @@
           <li><code>Profits_Reinvested</code> is only a breakdown of the profit portion of a purchase. It is not compared with sales or withdrawals and does not change portfolio or investment XIRR. XIRR continues to use the full recorded purchases and sale proceeds as separate cash flows.</li>
           <li>For a portfolio or investment’s final XIRR, the latest current-value snapshot is added as a positive cash flow on that month’s last day. For chart history, each month’s XIRR uses only cash flows through that month and that month’s current value; without a snapshot, that month has no XIRR point.</li>
           <li>INR investments have both an original-currency XIRR and an EUR-converted XIRR. The summary’s FX effect is the EUR XIRR minus the INR XIRR, in percentage points; it is indicative, not a formal return attribution.</li>
+          <li>The workbook does not currently distinguish deposits and withdrawals outside the portfolio from internal purchases and sales. For a future external-money portfolio XIRR, those outside cash flows would need to be recorded separately; the current XIRR calculation is unchanged.</li>
         </ul>
         <p>The overview chart plots portfolio current value, cumulative contributions, and XIRR. The comparison chart starts with those portfolio series and can add selected investments. Value and contributions use the left EUR axis; XIRR uses the right percentage axis. Per-investment charts show invested-to-date, current value, and XIRR. Legends toggle series; hover or use arrow keys to inspect a month.</p>
       </section>
