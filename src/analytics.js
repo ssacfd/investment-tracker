@@ -283,11 +283,16 @@ export function calculatePortfolio(monthly, transactions = []) {
           : null,
       };
     });
-    const remainingOriginalCostBasis = holding.originalContribution - holding.originalSoldCostBasis;
+    const remainingOriginalCostBasis = Math.max(0, holding.originalContribution - holding.originalSoldCostBasis);
+    const remainingCostBasisEur = holding.originalCurrency === "INR"
+      ? holding.originalContribution > 0
+        ? holding.contributionEur * remainingOriginalCostBasis / holding.originalContribution
+        : 0
+      : Math.max(0, holding.contributionEur - holding.soldCostBasisEur);
     const unrealizedProfitOriginal = (latest?.originalValue ?? 0) - remainingOriginalCostBasis;
     const latestValuationDate = latest ? monthEndDate(latest.month) : null;
     const realizedProfitEur = holding.realizedProfitEur;
-    const unrealizedProfitEur = (latest?.valueEur ?? 0) - (holding.contributionEur - holding.soldCostBasisEur);
+    const unrealizedProfitEur = (latest?.valueEur ?? 0) - remainingCostBasisEur;
     const dividendsInterestEur = holding.dividendsInterestEur;
     const totalProfitOriginal = holding.originalRealizedProfit + unrealizedProfitOriginal;
     const totalProfitEur = realizedProfitEur + unrealizedProfitEur;
@@ -296,7 +301,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       : remainingOriginalCostBasis;
     const currentlyInvestedEur = holding.hasUnpricedSales
       ? null
-      : holding.contributionEur - holding.soldCostBasisEur;
+      : remainingCostBasisEur;
     const externalInvestedOriginal = holding.originalContribution - holding.originalReinvested;
     const reinvestedEur = holding.reinvestedEur;
     const externalInvestedEur = holding.contributionEur - reinvestedEur;
@@ -323,7 +328,7 @@ export function calculatePortfolio(monthly, transactions = []) {
       externalInvestedOriginal,
       currentlyInvestedEur,
       currentlyInvestedOriginal,
-      remainingCostBasisEur: holding.contributionEur - holding.soldCostBasisEur,
+      remainingCostBasisEur,
       history: assetHistory,
       inrXirr: holding.originalCurrency === "INR"
         ? calculateXirr([

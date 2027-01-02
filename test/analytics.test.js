@@ -374,16 +374,53 @@ test("converts zero-value INR holdings using their known contribution exchange r
   assert.equal(asset.unrealizedProfitEur, -1160);
 });
 
-test("subtracts sold cost basis translated at its recorded rate from EUR purchase basis", () => {
+test("values remaining INR cost basis at the weighted-average purchase rate", () => {
   const result = calculatePortfolio([
     {
       month: "2025-01",
-      investment: "Fully sold INR fund",
+      investment: "Partially sold INR fund",
       contribution: 100,
       value: 100,
       originalCurrency: "INR",
       originalContribution: 10000,
       originalValue: 10000,
+      originalInrPerEur: 100,
+      currency: "EUR",
+      inrPerEur: 1,
+      country: "India",
+    },
+  ], [
+    {
+      date: "2025-01-31",
+      investment: "Partially sold INR fund",
+      type: "sale",
+      amount: 10000 / 90,
+      originalAmount: 10000,
+      originalCurrency: "INR",
+      currency: "EUR",
+      inrPerEur: 1,
+      costBasis: 9000 / 90,
+      originalCostBasis: 9000,
+    },
+  ]);
+  const [asset] = result.assets;
+
+  assert.equal(asset.currentlyInvestedOriginal, 1000);
+  assert.equal(asset.currentlyInvestedEur, 10);
+  assert.equal(asset.remainingCostBasisEur, 10);
+  assert.equal(result.currentlyInvestedEur, 10);
+});
+
+test("fully sold INR holdings have zero remaining EUR cost basis across FX rates", () => {
+  const result = calculatePortfolio([
+    {
+      month: "2025-01",
+      investment: "Fully sold INR fund",
+      contribution: 100,
+      value: 0,
+      originalCurrency: "INR",
+      originalContribution: 10000,
+      originalValue: 0,
       originalInrPerEur: 100,
       currency: "EUR",
       inrPerEur: 1,
@@ -399,15 +436,16 @@ test("subtracts sold cost basis translated at its recorded rate from EUR purchas
       originalCurrency: "INR",
       currency: "EUR",
       inrPerEur: 1,
-      costBasis: 9000 / 90,
-      originalCostBasis: 9000,
+      costBasis: 10000 / 90,
+      originalCostBasis: 10000,
     },
   ]);
   const [asset] = result.assets;
 
-  assert.equal(asset.currentlyInvestedOriginal, 1000);
+  assert.equal(asset.currentlyInvestedOriginal, 0);
   assert.equal(asset.currentlyInvestedEur, 0);
   assert.equal(asset.remainingCostBasisEur, 0);
+  assert.equal(asset.unrealizedProfitEur, 0);
   assert.equal(result.currentlyInvestedEur, 0);
 });
 
