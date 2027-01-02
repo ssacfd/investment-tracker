@@ -239,7 +239,7 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .detail-section h3 { margin: 0 0 12px; font: 600 13px system-ui, sans-serif; }
 .column-calculation-details h3 { margin: 12px 0 4px; color: #46534a; font: 600 9px ui-monospace, monospace; letter-spacing: .1em; }
 .column-calculation-details h3:first-child { margin-top: 0; }
-.column-calculation-details p { margin: 0; color: #68746c; font-size: 11px; line-height: 1.6; }
+.column-calculation-details pre { margin: 0; color: #46534a; font: 11px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail-section .chart-controls { margin-top: 0; }
 .column-mapping-dialog { width: min(760px, calc(100vw - 28px)); }
 .column-mapping-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }

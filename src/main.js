@@ -27,18 +27,18 @@ const INVESTMENT_COLUMNS = [
   ["xirr", "XIRR"],
 ];
 const COLUMN_CALCULATIONS = {
-  investment: ["Workbook investment name.", "Same investment name; INR holdings are shown on a separate INR row."],
-  totalInvested: ["Sum of monthly purchases converted at each purchase row's INR-per-EUR rate. Includes reinvested profit.", "Sum of the original INR purchases, including reinvested profit."],
-  ownMoneyInvested: ["Total invested minus profit reinvested, using purchase-rate EUR cost basis.", "Total INR purchases minus the INR profit portion marked as reinvested."],
-  profitReinvested: ["Profit portions entered in Profits_Reinvested, converted at the matching purchase rate.", "Profit portions entered in Profits_Reinvested, in original INR."],
-  currentlyInvested: ["Total EUR purchase cost basis minus sold cost basis translated at the recorded sale rate. Unavailable if a sale is missing its cost basis.", "Total original-currency purchase basis minus original-currency sale cost basis. Unavailable if a sale is missing its cost basis."],
-  currentValue: ["Latest Current_Value snapshot, converted using that snapshot's INR-per-EUR rate.", "Latest original-currency Current_Value snapshot."],
-  realized: ["Sale proceeds minus sale cost basis, plus dividends, interest, and signed fees, converted at each event's rate.", "Sale proceeds minus sale cost basis, plus dividends, interest, and signed fees in original currency."],
-  unrealized: ["Latest EUR current value minus remaining EUR cost basis. EUR cost basis uses purchase and sale event rates.", "Latest original-currency current value minus remaining original-currency cost basis."],
-  income: ["Positive dividends and interest converted at their event rates. Fees are not included in this breakdown; they are included in realised profit.", "Positive dividends and interest in original currency. Fees are not included in this breakdown; they are included in realised profit."],
-  totalProfit: ["Realised profit plus unrealised profit, in EUR.", "Realised profit plus unrealised profit, in original currency."],
-  absoluteReturn: ["Total profit divided by own money invested. Cumulative, not annualised.", "Original-currency total profit divided by original-currency own money invested. Cumulative, not annualised."],
-  xirr: ["Annualised money-weighted return from EUR cash flows and the latest EUR value.", "Annualised money-weighted return from original-currency cash flows and latest value."],
+  investment: ["Investment = workbook investment name", "Investment = workbook investment name"],
+  totalInvested: ["= Σ E(purchaseᵢ, currencyᵢ, dateᵢ)", "= Σ original-currency purchasesᵢ"],
+  ownMoneyInvested: ["= total invested − profit reinvested", "= total invested − profit reinvested"],
+  profitReinvested: ["= Σ E(reinvested profitᵢ, currencyᵢ, purchase dateᵢ)", "= Σ original-currency reinvested profitᵢ"],
+  currentlyInvested: ["= total invested − Σ E(sold cost basisᵢ, currencyᵢ, sale dateᵢ); — if any sale basis is missing", "= total invested − Σ original-currency sold cost basisᵢ; — if any sale basis is missing"],
+  currentValue: ["= E(latest snapshot, currency, snapshot date)", "= latest original-currency snapshot"],
+  realized: ["= Σ E(sale proceedsᵢ, currencyᵢ, dateᵢ) − Σ E(sold cost basisᵢ, currencyᵢ, dateᵢ) + Σ E(incomeⱼ + signed feesⱼ, currencyⱼ, dateⱼ)", "= Σ sale proceedsᵢ − Σ sold cost basisᵢ + Σ incomeⱼ + Σ signed feesⱼ"],
+  unrealized: ["= latest EUR value − currently invested EUR cost basis", "= latest original-currency value − currently invested original-currency cost basis"],
+  income: ["= Σ E(positive dividends and interestᵢ, currencyᵢ, dateᵢ)", "= Σ positive original-currency dividends and interestᵢ"],
+  totalProfit: ["= realised + unrealised", "= realised + unrealised"],
+  absoluteReturn: ["= total profit ÷ own money invested × 100%", "= total profit ÷ own money invested × 100%"],
+  xirr: ["Σ(CFᵢ ÷ (1 + r)^(dᵢ/365)) = 0; solve for r using EUR cash flows", "Σ(CFᵢ ÷ (1 + r)^(dᵢ/365)) = 0; solve for r using original-currency cash flows"],
 };
 const app = document.querySelector("#app");
 const fileInput = document.createElement("input");
@@ -694,7 +694,7 @@ function showColumnCalculation(columnKey) {
     ...INVESTMENT_COLUMNS,
   ]);
   const dialog = document.querySelector("#investment-dialog");
-  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">COLUMN CALCULATION</p><h2>${escapeHtml(labels[columnKey] ?? "Column")}</h2></div><button class="dialog-close" aria-label="Close calculation details">×</button></div><section class="detail-section column-calculation-details"><p class="detail-note">INR values apply to INR-denominated holdings; EUR-only holdings do not have a separate INR value.</p><h3>EUR</h3><p>${escapeHtml(eurExplanation)}</p><h3>INR</h3><p>${escapeHtml(inrExplanation)}</p></section>`;
+  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">COLUMN FORMULA</p><h2>${escapeHtml(labels[columnKey] ?? "Column")}</h2></div><button class="dialog-close" aria-label="Close calculation details">×</button></div><section class="detail-section column-calculation-details"><p class="detail-note">E(x, c, t) = x ÷ FXₜ if c = INR; otherwise x. FXₜ = INR per EUR at date t. Σ = sum. For XIRR, dᵢ = days from first cash flow; CFᵢ includes purchases, events, and latest value. INR formulas apply to INR-denominated holdings.</p><h3>EUR</h3><pre>${escapeHtml(eurExplanation)}</pre><h3>INR</h3><pre>${escapeHtml(inrExplanation)}</pre></section>`;
   dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
   dialog.onclick = (event) => {
     if (event.target === dialog) dialog.close();
