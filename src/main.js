@@ -27,54 +27,114 @@ const INVESTMENT_COLUMNS = [
   ["xirr", "XIRR"],
 ];
 const COLUMN_CALCULATIONS = {
-  investment: [
-    { formula: "Workbook investment name", explanation: "Shown as entered in the imported workbook." },
-    { formula: "Workbook investment name", explanation: "Shown as entered in the imported workbook." },
-  ],
-  totalInvested: [
-    { formula: "Σ EUR purchases + Σ (INR purchases ÷ purchase-row INR per EUR)", explanation: "Add every monthly purchase. Convert each INR purchase using the rate on that purchase row." },
-    { formula: "Σ original-currency purchases", explanation: "Add every monthly purchase in its original currency." },
-  ],
-  ownMoneyInvested: [
-    { formula: "Total invested − profit reinvested", explanation: "Remove the part of purchases funded by reinvested profit." },
-    { formula: "Total invested − profit reinvested", explanation: "Remove the part of purchases funded by reinvested profit." },
-  ],
-  profitReinvested: [
-    { formula: "Σ reinvested profit portions converted at each purchase-row rate", explanation: "Add only the purchase amounts marked as funded by reinvested profit." },
-    { formula: "Σ original-currency reinvested profit portions", explanation: "Add the reinvested-profit amounts in their original currency." },
-  ],
-  currentlyInvested: [
-    { formula: "INR holding: remaining INR basis × (EUR purchase basis ÷ INR purchase basis)\nEUR holding: EUR purchases − EUR sold cost basis", explanation: "For INR, the remaining cost basis uses the weighted-average purchase exchange rate. For EUR, subtract the cost basis of sold units. Unavailable if any sale is missing its cost basis." },
-    { formula: "Original-currency purchases − original-currency sold cost basis", explanation: "Subtract the original-currency cost basis of sold units. Unavailable if any sale is missing its cost basis." },
-  ],
-  currentValue: [
-    { formula: "Latest EUR snapshot\nor latest INR snapshot ÷ snapshot INR per EUR", explanation: "Use the latest value row. Convert an INR value with the exchange rate from that same row." },
-    { formula: "Latest original-currency snapshot", explanation: "Use the investment's latest value row without converting its currency." },
-  ],
-  realized: [
-    { formula: "Σ (sale proceeds − sold cost basis) + Σ income and signed fees\nConvert each INR event using its event-date rate", explanation: "Sale proceeds and sold cost basis use the rate recorded for that sale. Income and fees use their own event rates; fees are negative." },
-    { formula: "Σ (sale proceeds − sold cost basis) + Σ income and signed fees", explanation: "Add sale gains, income, and signed fees in the original currency. Fees are negative." },
-  ],
-  unrealized: [
-    { formula: "Latest EUR value − remaining EUR cost basis", explanation: "The remaining cost basis uses the formula shown under Currently invested. The latest INR value uses its snapshot-date exchange rate." },
-    { formula: "Latest original-currency value − remaining original-currency cost basis", explanation: "Compare the latest value with the purchase cost basis still held." },
-  ],
-  income: [
-    { formula: "Σ positive dividends and interest, converted at each event rate", explanation: "Add dividends and interest only. Fees are shown separately in realised profit." },
-    { formula: "Σ positive original-currency dividends and interest", explanation: "Add dividends and interest only. Fees are shown separately in realised profit." },
-  ],
-  totalProfit: [
-    { formula: "Realised profit + unrealised profit", explanation: "Combine profit from completed sales and income with profit or loss on current holdings." },
-    { formula: "Realised profit + unrealised profit", explanation: "Combine profit from completed sales and income with profit or loss on current holdings." },
-  ],
-  absoluteReturn: [
-    { formula: "Total profit ÷ own money invested × 100%", explanation: "Cumulative profit as a percentage of purchases not funded by reinvested profit." },
-    { formula: "Total profit ÷ own money invested × 100%", explanation: "Cumulative profit as a percentage of purchases not funded by reinvested profit." },
-  ],
-  xirr: [
-    { formula: "Σ [cash flow ÷ (1 + annual return)^(days ÷ 365)] = 0", explanation: "Solve for the annual return. Contributions are negative cash flows; sales, income, fees, and the latest value use their recorded signs." },
-    { formula: "Σ [cash flow ÷ (1 + annual return)^(days ÷ 365)] = 0", explanation: "Solve for the annual return using original-currency cash flows. Contributions are negative; the latest value is positive." },
-  ],
+  investment: {
+    inrHolding: [
+      { title: "INR amount", formula: "Workbook investment name", explanation: "Shown as entered in the imported workbook." },
+      { title: "EUR equivalent", formula: "Not applicable", explanation: "An investment name is not converted." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Workbook investment name", explanation: "Shown as entered in the imported workbook." },
+    ],
+  },
+  totalInvested: {
+    inrHolding: [
+      { title: "INR amount", formula: "Σ INR purchase amounts", explanation: "Add every monthly INR purchase." },
+      { title: "EUR equivalent", formula: "Σ (INR purchase amount ÷ purchase-row INR per EUR)", explanation: "Convert each purchase using the exchange rate from that purchase row, then add the results." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Σ EUR purchase amounts", explanation: "Add every monthly EUR purchase." },
+    ],
+  },
+  ownMoneyInvested: {
+    inrHolding: [
+      { title: "INR amount", formula: "INR purchases − INR profit reinvested", explanation: "Subtract the purchase portions funded by reinvested profit." },
+      { title: "EUR equivalent", formula: "EUR purchase basis − EUR profit reinvested", explanation: "Convert purchases and reinvested portions at their purchase-row rates, then subtract." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "EUR purchases − EUR profit reinvested", explanation: "Subtract the purchase portions funded by reinvested profit." },
+    ],
+  },
+  profitReinvested: {
+    inrHolding: [
+      { title: "INR amount", formula: "Σ INR reinvested profit portions", explanation: "Add the original INR amounts marked as reinvested in purchases." },
+      { title: "EUR equivalent", formula: "Σ reinvested profit portions converted at purchase-row rates", explanation: "Convert each portion using the exchange rate from its purchase row, then add the results." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Σ EUR reinvested profit portions", explanation: "Add the EUR amounts marked as reinvested in purchases." },
+    ],
+  },
+  currentlyInvested: {
+    inrHolding: [
+      { title: "INR amount", formula: "INR purchases − sold INR cost basis", explanation: "Subtract the original INR cost basis of sold units. Unavailable if any sale is missing its cost basis." },
+      { title: "EUR equivalent", formula: "Remaining INR cost basis × (EUR purchase basis ÷ INR purchase basis)", explanation: "Convert the remaining INR basis using the weighted-average purchase rate. A fully sold holding has zero remaining basis." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "EUR purchases − sold EUR cost basis", explanation: "Subtract the EUR cost basis of sold units. Unavailable if any sale is missing its cost basis." },
+    ],
+  },
+  currentValue: {
+    inrHolding: [
+      { title: "INR amount", formula: "Latest INR value snapshot", explanation: "Use the investment's latest value row." },
+      { title: "EUR equivalent", formula: "Latest INR value ÷ snapshot INR per EUR", explanation: "Convert the latest value using the exchange rate from that same value row." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Latest EUR value snapshot", explanation: "Use the investment's latest value row." },
+    ],
+  },
+  realized: {
+    inrHolding: [
+      { title: "INR amount", formula: "Σ (sale proceeds − sold cost basis) + Σ income + Σ signed fees", explanation: "Add sale gains, income, and fees in INR. Fees are negative." },
+      { title: "EUR equivalent", formula: "Σ event amounts converted at each event's INR-per-EUR rate", explanation: "Convert sale proceeds, sold cost basis, income, and fees using the rate recorded for each event." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Σ (sale proceeds − sold cost basis) + Σ income + Σ signed fees", explanation: "Add sale gains, income, and fees in EUR. Fees are negative." },
+    ],
+  },
+  unrealized: {
+    inrHolding: [
+      { title: "INR amount", formula: "Latest INR value − remaining INR cost basis", explanation: "Compare the latest INR value with the original-currency cost basis still held." },
+      { title: "EUR equivalent", formula: "Latest EUR value − remaining EUR cost basis", explanation: "The value uses the latest snapshot rate; remaining cost basis uses the weighted-average purchase rate." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Latest EUR value − remaining EUR cost basis", explanation: "Compare the latest EUR value with the EUR cost basis still held." },
+    ],
+  },
+  income: {
+    inrHolding: [
+      { title: "INR amount", formula: "Σ positive INR dividends and interest", explanation: "Add dividends and interest only. Fees are shown separately in realised profit." },
+      { title: "EUR equivalent", formula: "Σ positive income amounts converted at each event rate", explanation: "Convert each dividend or interest amount using the rate recorded for that event." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Σ positive EUR dividends and interest", explanation: "Add dividends and interest only. Fees are shown separately in realised profit." },
+    ],
+  },
+  totalProfit: {
+    inrHolding: [
+      { title: "INR amount", formula: "Realised INR profit + unrealised INR profit", explanation: "Combine profit from completed sales and income with profit or loss on current holdings." },
+      { title: "EUR equivalent", formula: "Realised EUR profit + unrealised EUR profit", explanation: "Combine realised and unrealised profit after each is calculated using its EUR conversion rules." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Realised EUR profit + unrealised EUR profit", explanation: "Combine profit from completed sales and income with profit or loss on current holdings." },
+    ],
+  },
+  absoluteReturn: {
+    inrHolding: [
+      { title: "INR amount", formula: "Total INR profit ÷ INR own money invested × 100%", explanation: "Cumulative profit as a percentage of purchases not funded by reinvested profit." },
+      { title: "EUR equivalent", formula: "Total EUR profit ÷ EUR own money invested × 100%", explanation: "Calculate the return from the EUR amounts, so exchange-rate movement is included." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Total EUR profit ÷ EUR own money invested × 100%", explanation: "Cumulative profit as a percentage of purchases not funded by reinvested profit." },
+    ],
+  },
+  xirr: {
+    inrHolding: [
+      { title: "INR amount", formula: "Σ [INR cash flow ÷ (1 + annual return)^(days ÷ 365)] = 0", explanation: "Solve for the annual return using INR cash flows. Contributions are negative; the latest value is positive." },
+      { title: "EUR equivalent", formula: "Σ [EUR cash flow ÷ (1 + annual return)^(days ÷ 365)] = 0", explanation: "Solve for the annual return using EUR-converted cash flows. Each INR event uses its recorded event rate." },
+    ],
+    eurHolding: [
+      { title: "EUR amount", formula: "Σ [EUR cash flow ÷ (1 + annual return)^(days ÷ 365)] = 0", explanation: "Solve for the annual return using EUR cash flows. Contributions are negative; the latest value is positive." },
+    ],
+  },
 };
 const app = document.querySelector("#app");
 const fileInput = document.createElement("input");
@@ -726,17 +786,15 @@ function percentOfCountry(country, assets) {
 }
 
 function showColumnCalculation(columnKey) {
-  const [eurCalculation, originalCalculation] = COLUMN_CALCULATIONS[columnKey] ?? [
-    { formula: "Not available", explanation: "This value is not calculated." },
-    { formula: "Not available", explanation: "This value is not calculated." },
-  ];
+  const unavailable = [{ title: "Amount", formula: "Not available", explanation: "This value is not calculated." }];
+  const { inrHolding = unavailable, eurHolding = unavailable } = COLUMN_CALCULATIONS[columnKey] ?? {};
   const labels = Object.fromEntries([
     ["investment", "Investment"],
     ...INVESTMENT_COLUMNS,
   ]);
   const dialog = document.querySelector("#investment-dialog");
-  const calculationCard = (title, calculation) => `<article class="column-calculation-card"><h3>${title}</h3><span class="column-formula-label">FORMULA</span><code class="column-formula">${escapeHtml(calculation.formula)}</code><p>${escapeHtml(calculation.explanation)}</p></article>`;
-  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">HOW THIS VALUE IS CALCULATED</p><h2>${escapeHtml(labels[columnKey] ?? "Column")}</h2></div><button class="dialog-close" aria-label="Close calculation details">×</button></div><section class="detail-section column-calculation-details"><p class="column-calculation-intro">Each formula is for one investment. INR amounts convert to EUR as <strong>INR amount ÷ INR per EUR rate</strong>, using the rate from the matching purchase, event, or value row. EUR amounts stay unchanged. Σ means “add all matching amounts.”</p>${calculationCard("EUR amount", eurCalculation)}${calculationCard("Original-currency amount", originalCalculation)}</section>`;
+  const holdingCard = (title, calculations) => `<article class="column-holding-card"><h3>${title}</h3>${calculations.map(({ title: amountTitle, formula, explanation }) => `<section class="column-currency-calculation"><h4>${escapeHtml(amountTitle)}</h4><code class="column-formula">${escapeHtml(formula)}</code><p>${escapeHtml(explanation)}</p></section>`).join("")}</article>`;
+  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">HOW THIS VALUE IS CALCULATED</p><h2>${escapeHtml(labels[columnKey] ?? "Column")}</h2></div><button class="dialog-close" aria-label="Close calculation details">×</button></div><section class="detail-section column-calculation-details"><p class="column-calculation-intro">Choose the section matching the holding's currency. For INR holdings, EUR equivalent is shown separately. INR → EUR = INR amount ÷ INR per EUR rate from the matching row; EUR amounts stay unchanged. Σ means “add all matching amounts.”</p><div class="column-holding-grid">${holdingCard("INR holding", inrHolding)}${holdingCard("EUR holding", eurHolding)}</div></section>`;
   dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
   dialog.onclick = (event) => {
     if (event.target === dialog) dialog.close();

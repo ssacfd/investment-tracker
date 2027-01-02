@@ -242,11 +242,13 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .detail-section h3 { margin: 0 0 12px; font: 600 13px system-ui, sans-serif; }
 .column-calculation-details { display: grid; gap: 12px; }
 .column-calculation-intro { margin: 0 0 3px; color: #59665c; font-size: 12px; line-height: 1.6; }
-.column-calculation-card { padding: 14px 16px; border: 1px solid #e5eae4; border-radius: 8px; background: #fbfcfa; }
-.column-calculation-card h3 { margin: 0 0 11px; color: #34493b; font-size: 13px; }
-.column-formula-label { display: block; margin-bottom: 5px; color: #78847b; font: 600 9px ui-monospace, monospace; letter-spacing: .08em; }
+.column-holding-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: start; }
+.column-holding-card { min-width: 0; padding: 14px 16px; border: 1px solid #e5eae4; border-radius: 8px; background: #fbfcfa; }
+.column-holding-card > h3 { margin: 0 0 12px; color: #34493b; font-size: 14px; }
+.column-currency-calculation + .column-currency-calculation { margin-top: 13px; padding-top: 12px; border-top: 1px solid #e5eae4; }
+.column-currency-calculation h4 { margin: 0 0 7px; color: #59665c; font-size: 11px; font-weight: 600; }
 .column-formula { display: block; padding: 10px 12px; border: 1px solid #e5eae4; border-radius: 6px; color: #294d3d; background: #fff; font: 500 12px/1.65 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.column-calculation-card p { margin: 9px 0 0; color: #59665c; font-size: 12px; line-height: 1.55; }
+.column-currency-calculation p { margin: 8px 0 0; color: #59665c; font-size: 11px; line-height: 1.55; }
 .detail-section .chart-controls { margin-top: 0; }
 .column-mapping-dialog { width: min(760px, calc(100vw - 28px)); }
 .column-mapping-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
@@ -319,6 +321,8 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
   .allocation-edit-grid { grid-template-columns: 1fr; }
   .column-mapping-form { grid-template-columns: 1fr; gap: 12px; }
   .column-mapping-form label:last-child { grid-column: auto; max-width: none; }
+  .column-holding-grid { grid-template-columns: 1fr; }
+  .column-holding-card { padding: 13px; }
   .donut { width: 130px; height: 130px; }
   .legend { gap: 9px; }
   .legend-row { font-size: 9px; }
