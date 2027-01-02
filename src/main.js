@@ -311,6 +311,14 @@ function showColumnMappingDialog(buffer, options, parseWorkbook) {
   });
 }
 
+function yearEndPoints(history) {
+  const lastIndexByYear = new Map();
+  history.forEach(({ month }, index) => {
+    lastIndexByYear.set(month.slice(0, 4), index);
+  });
+  return [...lastIndexByYear].map(([year, index]) => ({ year, index }));
+}
+
 function lineChart(history) {
   if (!history.length) return '<div class="chart-empty">Import monthly values to see your portfolio history.</div>';
   const width = 720;
@@ -329,6 +337,7 @@ function lineChart(history) {
   const maxXirrScale = maxXirr + xirrPadding;
   const x = (index) => left + (history.length === 1 ? 0 : index * (width - left - right) / (history.length - 1));
   const y = (value) => height - bottom - (value / max) * (height - top - bottom);
+  const yearEnds = yearEndPoints(history);
   const yXirr = (value) => height - bottom
     - ((value - minXirrScale) / (maxXirrScale - minXirrScale)) * (height - top - bottom);
   const lineSegments = (accessor, className, yScale = y) => {
@@ -350,12 +359,20 @@ function lineChart(history) {
     const label = money(max * (1 - fraction));
     return `<line x1="${left}" x2="${width - right}" y1="${lineY}" y2="${lineY}" class="grid-line"/><text x="${left - 8}" y="${lineY + 4}" text-anchor="end" class="axis-label">${label}</text>`;
   }).join("");
+  const yearEndGrid = yearEnds.map(({ index, year }) => (
+    `<line x1="${x(index)}" x2="${x(index)}" y1="${top}" y2="${height - bottom}" class="year-end-grid-line"><title>${year} year end</title></line>`
+  )).join("");
+  const yearLabels = yearEnds.map(({ index, year }) => (
+    `<text x="${x(index)}" y="${height - 8}" text-anchor="middle" class="axis-label year-end-label">${year}</text>`
+  )).join("");
   const xirrAxis = [0, 0.5, 1].map((fraction) => {
     const rate = maxXirrScale * (1 - fraction) + minXirrScale * fraction;
     const lineY = top + fraction * (height - top - bottom);
     return `<text x="${width - right + 7}" y="${lineY + 4}" class="axis-label axis-label-right">${percent(rate)}</text>`;
   }).join("");
-  const labelIndices = [...new Set([0, Math.floor((history.length - 1) / 2), history.length - 1])];
+  const yearEndIndices = new Set(yearEnds.map(({ index }) => index));
+  const labelIndices = [...new Set([0, Math.floor((history.length - 1) / 2), history.length - 1])]
+    .filter((index) => !yearEndIndices.has(index));
   const labels = labelIndices.map((index) => `<text x="${x(index)}" y="${height - 8}" text-anchor="middle" class="axis-label">${escapeHtml(history[index].month)}</text>`).join("");
   const dots = history.map((point, index) => Number.isFinite(point.valueEur)
     ? `<circle cx="${x(index)}" cy="${y(point.valueEur)}" r="3.5" class="chart-dot"><title>${escapeHtml(point.month)} · ${money(point.valueEur)}</title></circle>`
@@ -363,12 +380,12 @@ function lineChart(history) {
   const xirrDots = history.map((point, index) => Number.isFinite(point.xirr)
     ? `<circle cx="${x(index)}" cy="${yXirr(point.xirr)}" r="3" class="chart-xirr-dot"><title>${escapeHtml(point.month)} · XIRR ${percent(point.xirr)}</title></circle>`
     : "").join("");
-  return `<svg class="line-chart" id="portfolio-chart" viewBox="0 0 ${width} ${height}" role="slider" tabindex="0" aria-label="Portfolio chart with EUR values on the left axis and XIRR on the right axis. Use arrow keys to inspect months." aria-valuemin="0" aria-valuemax="${history.length - 1}" aria-valuenow="0">
-    ${grid}${xirrAxis}
+  return `<svg class="line-chart" id="portfolio-chart" viewBox="0 0 ${width} ${height}" role="slider" tabindex="0" aria-label="Portfolio chart with EUR values on the left axis and XIRR on the right axis. Vertical lines mark each year's final recorded month; hover or use arrow keys to inspect values." aria-valuemin="0" aria-valuemax="${history.length - 1}" aria-valuenow="0">
+    ${grid}${yearEndGrid}${xirrAxis}
     ${lineSegments((point) => point.cumulativeContributionsEur, "contributions-line")}
     ${lineSegments((point) => point.valueEur, "value-line")}
     ${lineSegments((point) => point.xirr, "xirr-line", yXirr)}
-    ${dots}${xirrDots}${labels}
+    ${dots}${xirrDots}${labels}${yearLabels}
     <g id="chart-crosshair" visibility="hidden" aria-hidden="true">
       <line id="chart-vertical-line" class="chart-crosshair-line"/>
       <line id="chart-horizontal-line" class="chart-crosshair-line chart-crosshair-horizontal"/>
@@ -402,6 +419,7 @@ function bindChartInteraction(history) {
   const xirrPadding = Math.max((maxXirr - minXirr) * 0.08, 0.01);
   const minXirrScale = minXirr - xirrPadding;
   const maxXirrScale = maxXirr + xirrPadding;
+  const yearEndLabels = new Map(yearEndPoints(history).map(({ year, index }) => [index, year]));
   const x = (index) => left + (history.length === 1 ? 0 : index * (width - left - right) / (history.length - 1));
   const y = (value) => height - bottom - (value / max) * (height - top - bottom);
   const yXirr = (value) => height - bottom
@@ -440,7 +458,8 @@ function bindChartInteraction(history) {
     } else {
       xirrDot.setAttribute("visibility", "hidden");
     }
-    svg.querySelector("#chart-tooltip-month").textContent = point.month;
+    const yearEnd = yearEndLabels.get(index);
+    svg.querySelector("#chart-tooltip-month").textContent = yearEnd ? `${yearEnd} year end · ${point.month}` : point.month;
     svg.querySelector("#chart-tooltip-value").textContent = `Portfolio value: ${hasSnapshot ? money(point.valueEur) : "No snapshot"}`;
     svg.querySelector("#chart-tooltip-invested").textContent = `Invested to date: ${money(point.cumulativeContributionsEur)}`;
     svg.querySelector("#chart-tooltip-xirr").textContent = `Portfolio XIRR: ${percent(point.xirr)}`;
@@ -1063,7 +1082,7 @@ function render() {
 
         <section class="panel investments-panel">
           <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Realised includes sale profit, fees, dividends and interest. Total profit = realised + unrealised.</p></div>
-            ${hasInvestments ? `<div class="heading-tools"><div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="importedOrder" ${sortBy === "importedOrder" ? "selected" : ""}>Workbook order</option><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking" ${sortBy === "importedOrder" ? "disabled" : ""}><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label><details class="column-visibility"><summary>Columns</summary><div class="column-visibility-options"><strong>Show columns</strong>${columnToggleMarkup}</div></details></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
+            ${hasInvestments ? `<div class="heading-tools"><div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="importedOrder" ${sortBy === "importedOrder" ? "selected" : ""}>Workbook order</option><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking" ${sortBy === "importedOrder" ? "disabled" : ""}><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label><details class="column-visibility"><summary>Columns</summary><div class="column-visibility-options"><strong>Show columns</strong><div class="column-visibility-actions"><button type="button" data-column-visibility-action="all">Show all</button><button type="button" data-column-visibility-action="none">Show none</button></div>${columnToggleMarkup}</div></details></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
           <div class="table-scroll-top" id="table-scroll-top" role="region" aria-label="Scroll investment table horizontally" aria-controls="investment-table" tabindex="0"><div></div></div><div class="table-wrap" id="investment-table-wrap"><table id="investment-table"><thead><tr><th><button type="button" class="column-help-button" data-column-help="investment" aria-label="How Investment values are calculated for EUR and INR">INVESTMENT</button></th>${INVESTMENT_COLUMNS.map(([key, label]) => `<th data-investment-column="${key}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}><button type="button" class="column-help-button" data-column-help="${key}" aria-label="How ${label} values are calculated for EUR and INR">${label.toUpperCase()}</button></th>`).join("")}</tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
         </section>
@@ -1142,6 +1161,14 @@ function render() {
   document.querySelector("#sort-then-select")?.addEventListener("change", (event) => {
     sortThenBy = event.target.value;
     render();
+  });
+  document.querySelectorAll("[data-column-visibility-action]").forEach((button) => {
+    button.addEventListener("click", () => {
+      visibleInvestmentColumns = button.dataset.columnVisibilityAction === "all"
+        ? new Set(INVESTMENT_COLUMNS.map(([key]) => key))
+        : new Set();
+      render();
+    });
   });
   document.querySelectorAll("[data-column-toggle]").forEach((input) => {
     input.addEventListener("change", () => {
