@@ -84,6 +84,20 @@ test("preserves workbook insertion order independently of profit sorting", () =>
   assert.equal(result.assets[0].investment, "Workbook second");
 });
 
+test("portfolio history carries forward each holding's latest value for matching totals", () => {
+  const result = calculatePortfolio([
+    { month: "2025-01", investment: "First fund", contribution: 100, value: 110, currency: "EUR", inrPerEur: 1 },
+    { month: "2025-01", investment: "Second fund", contribution: 200, value: null, hasValue: false, currency: "EUR", inrPerEur: 1 },
+    { month: "2025-02", investment: "First fund", contribution: 0, value: null, hasValue: false, currency: "EUR", inrPerEur: 1 },
+    { month: "2025-02", investment: "Second fund", contribution: 0, value: 220, currency: "EUR", inrPerEur: 1 },
+  ]);
+  const latestHistoryPoint = result.history.at(-1);
+
+  assert.equal(latestHistoryPoint.valueEur, result.currentValueEur);
+  assert.equal(latestHistoryPoint.valueEur, 330);
+  assert.equal(latestHistoryPoint.xirr, result.portfolioXirr);
+});
+
 test("profit-reinvested amounts do not affect portfolio or investment XIRR", () => {
   const rows = [
     {
@@ -238,7 +252,7 @@ test("uses all invested months in the chart and computes absolute return", () =>
     { month: "2026-01", investment: "Index fund", contribution: 0, value: 120, currency: "EUR", inrPerEur: 1, country: "Unallocated" },
   ]);
   assert.deepEqual(result.history.map((point) => point.month), ["2025-01", "2025-02", "2026-01"]);
-  assert.equal(result.history[1].valueEur, null);
+  assert.equal(result.history[1].valueEur, 100);
   assert.equal(result.totalContributionsEur, 100);
   assert.equal(result.assets[0].absoluteReturnPct, 0.2);
   assert.ok(result.portfolioXirr > 0.18 && result.portfolioXirr < 0.2);

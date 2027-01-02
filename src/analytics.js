@@ -190,7 +190,10 @@ export function calculatePortfolio(monthly, transactions = []) {
     totalContributions += contributionEur;
 
     const point = timeline.get(row.month) ?? { month: row.month, valueEur: null, contributionsEur: 0 };
-    if (hasValue) point.valueEur = (point.valueEur ?? 0) + valueEur;
+    if (hasValue) {
+      point.valueEur = (point.valueEur ?? 0) + valueEur;
+      point.hasSnapshot = true;
+    }
     point.contributionsEur += contributionEur;
     timeline.set(row.month, point);
   }
@@ -405,12 +408,22 @@ export function calculatePortfolio(monthly, transactions = []) {
     ...(inrEndDate ? [{ date: inrEndDate, amount: latestInrValueEur }] : []),
   ]);
   const history = [...timeline.values()].sort((a, b) => a.month.localeCompare(b.month));
+  for (const point of history) point.valueEur = null;
+  for (const asset of assets) {
+    let latestValue = null;
+    asset.history.forEach((point, index) => {
+      if (Number.isFinite(point.valueEur)) latestValue = point.valueEur;
+      if (latestValue != null) {
+        history[index].valueEur = (history[index].valueEur ?? 0) + latestValue;
+      }
+    });
+  }
   let cumulativeContributionsEur = 0;
   for (const point of history) {
     cumulativeContributionsEur += point.contributionsEur;
     point.cumulativeContributionsEur = cumulativeContributionsEur;
     const valuationDate = monthEndDate(point.month);
-    point.xirr = Number.isFinite(point.valueEur)
+    point.xirr = point.hasSnapshot && Number.isFinite(point.valueEur)
       ? calculateXirr([
       ...portfolioFlows.filter((flow) => {
         const assetValuationDate = latestValuationDates.get(flow.investment);
