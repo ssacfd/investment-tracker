@@ -584,32 +584,35 @@ function bindInteractiveChart(id, history, series) {
   });
 }
 
-function countryAllocation(assets) {
+function countryAllocation(assets, portfolioTotal) {
   const entries = calculateCountryAllocation(assets);
-  const total = entries.reduce((sum, { amountEur }) => sum + amountEur, 0);
-  if (!total) return '<div class="chart-empty">Country allocation appears after importing investments.</div>';
+  const allocatedTotal = entries.reduce((sum, { amountEur }) => sum + amountEur, 0);
+  if (!allocatedTotal) return '<div class="chart-empty">Country allocation appears after importing investments.</div>';
   let offset = 0;
   const segments = entries.map(({ country, amountEur }, index) => {
-    const share = amountEur / total;
+    const share = amountEur / allocatedTotal;
     const color = COLORS[index % COLORS.length];
     const segment = `<circle class="donut-segment" cx="70" cy="70" r="52" fill="none" stroke="${color}" stroke-width="16" stroke-dasharray="${share * 326.73} ${326.73 - share * 326.73}" stroke-dashoffset="${-offset}" role="button" tabindex="0" data-country-select="${escapeHtml(country)}" aria-label="Show investments allocated to ${escapeHtml(country)}"><title>${escapeHtml(country)} · ${percent(share)} · click to see investments</title></circle>`;
     offset += share * 326.73;
     return segment;
   }).join("");
-  const legend = entries.map(({ country, amountEur }, index) => `<button type="button" class="legend-row" data-country-select="${escapeHtml(country)}" aria-label="Show investments allocated to ${escapeHtml(country)}"><span class="legend-name"><i style="--swatch:${COLORS[index % COLORS.length]}"></i>${escapeHtml(country)}</span><strong>${percent(amountEur / total)}</strong></button>`).join("");
-  return `<div class="allocation"><svg class="donut" viewBox="0 0 140 140" role="group" aria-label="Portfolio allocation by currently invested cost basis across countries">${segments}<text x="70" y="67" text-anchor="middle" class="donut-value">${money(total)}</text><text x="70" y="84" text-anchor="middle" class="donut-label">CURRENTLY INVESTED</text></svg><div class="legend">${legend}</div></div>`;
+  const legend = entries.map(({ country, amountEur }, index) => `<button type="button" class="legend-row" data-country-select="${escapeHtml(country)}" aria-label="Show investments allocated to ${escapeHtml(country)}"><span class="legend-name"><i style="--swatch:${COLORS[index % COLORS.length]}"></i>${escapeHtml(country)}</span><strong>${percent(amountEur / allocatedTotal)}</strong></button>`).join("");
+  const note = portfolioTotal == null
+    ? "Total unavailable because some sale cost basis is missing; chart shows available holdings only."
+    : "Country segments allocate currently invested cost basis.";
+  return `<div class="allocation"><svg class="donut" viewBox="0 0 140 140" role="group" aria-label="Portfolio allocation by currently invested cost basis across countries">${segments}<text x="70" y="67" text-anchor="middle" class="donut-value">${displayMoney(portfolioTotal)}</text><text x="70" y="84" text-anchor="middle" class="donut-label">CURRENTLY INVESTED</text></svg><div class="legend">${legend}</div></div><p class="allocation-note">${note}</p>`;
 }
 
-function investmentTypeAllocation(assets) {
+function investmentTypeAllocation(assets, portfolioTotal) {
   const entries = calculateInvestmentTypeAllocation(assets, portfolio.investmentTypes);
-  const total = entries.reduce((sum, { amountEur }) => sum + amountEur, 0);
-  if (!total) return '<div class="chart-empty">Investment type totals appear when holdings have available invested cost basis.</div>';
+  const allocatedTotal = entries.reduce((sum, { amountEur }) => sum + amountEur, 0);
+  if (!allocatedTotal) return '<div class="chart-empty">Investment type totals appear when holdings have available invested cost basis.</div>';
 
   const center = 85;
   const radius = 72;
   let angle = -Math.PI / 2;
   const segments = entries.map(({ type, amountEur }) => {
-    const share = amountEur / total;
+    const share = amountEur / allocatedTotal;
     const nextAngle = angle + share * Math.PI * 2;
     const color = COLORS[INVESTMENT_TYPES.indexOf(type) % COLORS.length];
     let path;
@@ -628,9 +631,12 @@ function investmentTypeAllocation(assets) {
   }).join("");
   const legend = entries.map(({ type, amountEur }) => {
     const color = COLORS[INVESTMENT_TYPES.indexOf(type) % COLORS.length];
-    return `<button type="button" class="type-legend-row" data-type-select="${escapeHtml(type)}"><span><i style="--swatch:${color}"></i>${escapeHtml(type)}</span><strong>${money(amountEur)} · ${percent(amountEur / total)}</strong></button>`;
+    return `<button type="button" class="type-legend-row" data-type-select="${escapeHtml(type)}"><span><i style="--swatch:${color}"></i>${escapeHtml(type)}</span><strong>${money(amountEur)} · ${percent(amountEur / allocatedTotal)}</strong></button>`;
   }).join("");
-  return `<div class="type-allocation"><svg class="type-pie" viewBox="0 0 170 170" role="group" aria-label="Currently invested cost basis by investment type">${segments}<circle cx="${center}" cy="${center}" r="37" fill="#fff"/><text x="${center}" y="83" text-anchor="middle" class="type-pie-total">${money(total)}</text><text x="${center}" y="96" text-anchor="middle" class="type-pie-total-label">TOTAL EUR</text></svg><div class="type-legend">${legend}</div></div><p class="allocation-note">Currently invested cost basis · EUR. Holdings with unavailable sale cost basis are omitted.</p>`;
+  const note = portfolioTotal == null
+    ? "Total unavailable because some sale cost basis is missing; chart shows available holdings only."
+    : "Currently invested cost basis · EUR.";
+  return `<div class="type-allocation"><svg class="type-pie" viewBox="0 0 170 170" role="group" aria-label="Currently invested cost basis by investment type">${segments}<circle cx="${center}" cy="${center}" r="37" fill="#fff"/><text x="${center}" y="83" text-anchor="middle" class="type-pie-total">${displayMoney(portfolioTotal)}</text><text x="${center}" y="96" text-anchor="middle" class="type-pie-total-label">TOTAL EUR</text></svg><div class="type-legend">${legend}</div></div><p class="allocation-note">${note}</p>`;
 }
 
 function investmentTypeFor(asset) {
@@ -955,9 +961,9 @@ function render() {
             ${lineChart(metrics.history)}
             <div class="chart-legend"><span><i class="legend-value"></i> Portfolio value</span><span><i class="legend-contributions"></i> Cumulative contributions</span><span><i class="legend-xirr"></i> Portfolio XIRR</span></div>
           </article>
-          <article class="panel allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Country allocation</h2></div><span class="subtle-label">BY CURRENTLY INVESTED</span></div>${countryAllocation(metrics.assets)}</article>
+          <article class="panel allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Country allocation</h2></div><span class="subtle-label">BY CURRENTLY INVESTED</span></div>${countryAllocation(metrics.assets, metrics.currentlyInvestedEur)}</article>
           <div class="allocation-grid-spacer" aria-hidden="true"></div>
-          <article class="panel allocation-panel type-allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHAT IT'S INVESTED IN</p><h2>Investment types</h2></div><span class="subtle-label">ALL COUNTRIES</span></div>${investmentTypeAllocation(metrics.assets)}</article>
+          <article class="panel allocation-panel type-allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHAT IT'S INVESTED IN</p><h2>Investment types</h2></div><span class="subtle-label">ALL COUNTRIES</span></div>${investmentTypeAllocation(metrics.assets, metrics.currentlyInvestedEur)}</article>
         </section>
 
         <section class="panel investments-panel">
