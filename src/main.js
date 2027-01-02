@@ -1,7 +1,17 @@
-import { calculateCountryAllocation, calculatePortfolio, rankAssets, toEur } from "./analytics.js";
+import {
+  applyCountryOverrides,
+  calculateCountryAllocation,
+  calculateInvestmentTypeAllocation,
+  calculatePortfolio,
+  guessInvestmentType,
+  INVESTMENT_TYPES,
+  rankAssets,
+  toEur,
+} from "./analytics.js";
 import "./style.css";
 
 const STORAGE_KEY = "personal-investment-tracker-v1";
+const COLUMN_MAPPING_STORAGE_KEY = "personal-investment-tracker-column-mapping-v1";
 const COLORS = ["#397e69", "#8bb79c", "#e7a35a", "#627d98", "#bb7c8b", "#9d8bd4", "#b3a16a"];
 const INVESTMENT_COLUMNS = [
   ["totalInvested", "Total invested"],
@@ -23,14 +33,25 @@ fileInput.accept = ".xlsx";
 fileInput.hidden = true;
 document.body.append(fileInput);
 
-let portfolio = { monthly: [], transactions: [] };
+let portfolio = { monthly: [], transactions: [], countryOverrides: {}, investmentTypes: {} };
+let columnMapping = null;
 let storageNotice = "";
 let sortBy = "profit";
 let sortThenBy = "";
-let visibleInvestmentColumns = new Set(INVESTMENT_COLUMNS.map(([key]) => key));
+let selectedCountry = "";
+let visibleInvestmentColumns = new Set([
+  "currentlyInvested",
+  "currentValue",
+  "unrealized",
+  "income",
+  "totalProfit",
+  "absoluteReturn",
+  "xirr",
+]);
 let selectedChartInvestments = new Set();
 let visibleChartMetrics = new Set(["invested", "value", "xirr"]);
 const hiddenChartSeries = new Set();
+let tableResizeObserver = null;
 
 const isCashName = (name) => String(name ?? "").trim().replace(/\s+\((EUR|INR)\)$/i, "").toLowerCase() === "cash";
 
@@ -63,6 +84,8 @@ try {
     }
     portfolio = excludeCash(portfolio);
   }
+  const savedColumnMapping = localStorage.getItem(COLUMN_MAPPING_STORAGE_KEY);
+  if (savedColumnMapping) columnMapping = JSON.parse(savedColumnMapping);
 } catch (error) {
   storageNotice = `Saved data could not be read: ${error.message}. Your browser data was not changed.`;
 }
@@ -90,15 +113,93 @@ const moneyInr = (value) => new Intl.NumberFormat("en-IN", {
 
 function savePortfolio(next) {
   try {
-    const normalized = excludeCash(next);
+    const normalized = excludeCash({
+      ...next,
+      countryOverrides: next.countryOverrides ?? portfolio.countryOverrides ?? {},
+      investmentTypes: next.investmentTypes ?? portfolio.investmentTypes ?? {},
+    });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
     portfolio = normalized;
     storageNotice = "";
     render();
+    return true;
   } catch (error) {
     storageNotice = `Could not save this portfolio in your browser: ${error.message}`;
     render();
+    return false;
   }
+}
+
+function showColumnMappingDialog(buffer, options, parseWorkbook) {
+  const dialog = document.querySelector("#column-mapping-dialog");
+  const availableColumns = new Set(options.columns.map(({ index }) => index));
+  const savedMapping = columnMapping
+    && Array.isArray(columnMapping.eurColumns)
+    && Array.isArray(columnMapping.inrColumns)
+    && [...columnMapping.eurColumns, ...columnMapping.inrColumns].every((index) => availableColumns.has(index))
+    && availableColumns.has(columnMapping.rateColumn)
+    && ![...columnMapping.eurColumns, ...columnMapping.inrColumns].includes(columnMapping.rateColumn)
+    ? columnMapping
+    : options.defaults;
+  const columnOptions = (selectedColumns) => options.columns.map(({ index, letter, name }) => (
+    `<option value="${index}" ${selectedColumns.includes(index) ? "selected" : ""}>${letter} · ${escapeHtml(name)}</option>`
+  )).join("");
+  const rateOptions = options.columns.map(({ index, letter, name }) => (
+    `<option value="${index}" ${savedMapping.rateColumn === index ? "selected" : ""}>${letter} · ${escapeHtml(name)}</option>`
+  )).join("");
+  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">WORKBOOK IMPORT</p><h2>Choose amount columns</h2><p class="detail-subtitle">These columns are shared by all monthly matrix sheets. The existing workbook layout is selected by default.</p></div><button class="dialog-close" type="button" aria-label="Close column mapping">×</button></div>
+    <section class="detail-section"><div class="column-mapping-form">
+      <label>EUR amount columns <small>Select every EUR investment column.</small><select id="eur-column-select" multiple size="7" aria-label="EUR amount columns">${columnOptions(savedMapping.eurColumns)}</select></label>
+      <label>INR amount columns <small>Select every INR investment column.</small><select id="inr-column-select" multiple size="7" aria-label="INR amount columns">${columnOptions(savedMapping.inrColumns)}</select></label>
+      <label>INR per EUR exchange-rate column<select id="rate-column-select" aria-label="INR per EUR exchange-rate column"><option value="">Select a column</option>${rateOptions}</select></label>
+    </div><p class="detail-note">The month remains in column A. The existing default is EUR B–K, INR L–AB, and exchange rate AE.</p><p class="notice notice-error mapping-error" role="alert" hidden></p>
+    <div class="column-mapping-actions"><button type="button" class="button button-outline" id="cancel-column-mapping">Cancel</button><button type="button" class="text-button column-mapping-reset" id="reset-column-mapping">Use default mapping</button><button type="button" class="button button-primary" id="confirm-column-mapping">Import workbook</button></div></section>`;
+  dialog.showModal();
+  dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
+  dialog.querySelector("#cancel-column-mapping").addEventListener("click", () => dialog.close());
+  dialog.querySelector("#reset-column-mapping").addEventListener("click", () => {
+    for (const [selector, selected] of [
+      ["#eur-column-select", options.defaults.eurColumns],
+      ["#inr-column-select", options.defaults.inrColumns],
+    ]) {
+      dialog.querySelector(selector).querySelectorAll("option").forEach((option) => {
+        option.selected = selected.includes(Number(option.value));
+      });
+    }
+    dialog.querySelector("#rate-column-select").value = String(options.defaults.rateColumn ?? "");
+    const message = dialog.querySelector(".mapping-error");
+    message.textContent = "";
+    message.hidden = true;
+  });
+  dialog.onclick = (event) => {
+    if (event.target === dialog) dialog.close();
+  };
+  dialog.querySelector("#confirm-column-mapping").addEventListener("click", () => {
+    const mapping = {
+      eurColumns: [...dialog.querySelector("#eur-column-select").selectedOptions].map((option) => Number(option.value)),
+      inrColumns: [...dialog.querySelector("#inr-column-select").selectedOptions].map((option) => Number(option.value)),
+      rateColumn: Number(dialog.querySelector("#rate-column-select").value),
+    };
+    try {
+      const imported = parseWorkbook(buffer, mapping);
+      columnMapping = mapping;
+      let mappingStorageError = "";
+      try {
+        localStorage.setItem(COLUMN_MAPPING_STORAGE_KEY, JSON.stringify(mapping));
+      } catch (error) {
+        mappingStorageError = `Column mapping could not be saved in this browser: ${error.message}`;
+      }
+      dialog.close();
+      if (savePortfolio(imported) && mappingStorageError) {
+        storageNotice = mappingStorageError;
+        render();
+      }
+    } catch (error) {
+      const message = dialog.querySelector(".mapping-error");
+      message.textContent = error.message;
+      message.hidden = false;
+    }
+  });
 }
 
 function lineChart(history) {
@@ -486,8 +587,45 @@ function countryAllocation(assets) {
   return `<div class="allocation"><svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Portfolio allocation by currently invested cost basis across countries">${segments}<text x="70" y="67" text-anchor="middle" class="donut-value">${money(total)}</text><text x="70" y="84" text-anchor="middle" class="donut-label">CURRENTLY INVESTED</text></svg><div class="legend">${legend}</div></div>`;
 }
 
-function assetRows(assets) {
-  if (!assets.length) return '<tr><td colspan="12" class="table-empty">Import a workbook to see your investments.</td></tr>';
+function investmentTypeAllocation(assets) {
+  const entries = calculateInvestmentTypeAllocation(assets, portfolio.investmentTypes);
+  const total = entries.reduce((sum, { amountEur }) => sum + amountEur, 0);
+  if (!total) return '<div class="chart-empty">Investment type totals appear when holdings have available invested cost basis.</div>';
+
+  const center = 85;
+  const radius = 72;
+  let angle = -Math.PI / 2;
+  const segments = entries.map(({ type, amountEur }) => {
+    const share = amountEur / total;
+    const nextAngle = angle + share * Math.PI * 2;
+    const color = COLORS[INVESTMENT_TYPES.indexOf(type) % COLORS.length];
+    let path;
+    if (share >= 0.999999) {
+      path = `<circle cx="${center}" cy="${center}" r="${radius}" fill="${color}"/>`;
+    } else {
+      const startX = center + radius * Math.cos(angle);
+      const startY = center + radius * Math.sin(angle);
+      const endX = center + radius * Math.cos(nextAngle);
+      const endY = center + radius * Math.sin(nextAngle);
+      const largeArc = share > 0.5 ? 1 : 0;
+      path = `<path d="M ${center} ${center} L ${startX} ${startY} A ${radius} ${radius} 0 ${largeArc} 1 ${endX} ${endY} Z" fill="${color}"/>`;
+    }
+    angle = nextAngle;
+    return `<g>${path}<title>${escapeHtml(type)} · ${money(amountEur)} · ${percent(share)}</title></g>`;
+  }).join("");
+  const legend = entries.map(({ type, amountEur }) => {
+    const color = COLORS[INVESTMENT_TYPES.indexOf(type) % COLORS.length];
+    return `<div class="type-legend-row"><span><i style="--swatch:${color}"></i>${escapeHtml(type)}</span><strong>${money(amountEur)} · ${percent(amountEur / total)}</strong></div>`;
+  }).join("");
+  return `<div class="type-allocation"><svg class="type-pie" viewBox="0 0 170 170" role="img" aria-label="Currently invested cost basis by investment type">${segments}</svg><div class="type-legend">${legend}</div></div><p class="allocation-note">Currently invested cost basis · EUR. Holdings with unavailable sale cost basis are omitted.</p>`;
+}
+
+function countriesForAssets(assets) {
+  return [...new Set(assets.flatMap((asset) => asset.countryWeights.map(({ country }) => country)))].sort((a, b) => a.localeCompare(b));
+}
+
+function assetRows(assets, emptyMessage = "Import a workbook to see your investments.") {
+  if (!assets.length) return `<tr><td colspan="12" class="table-empty">${escapeHtml(emptyMessage)}</td></tr>`;
   return assets.map((asset, index) => {
     const investmentName = escapeHtml(asset.investment);
     const country = escapeHtml(asset.country);
@@ -526,7 +664,45 @@ function assetRows(assets) {
   }).join("");
 }
 
+function bindTableScrolling() {
+  tableResizeObserver?.disconnect();
+  const topScroll = document.querySelector("#table-scroll-top");
+  const tableWrap = document.querySelector("#investment-table-wrap");
+  const table = tableWrap?.querySelector("table");
+  if (!topScroll || !tableWrap || !table) return;
+
+  const topScrollContent = topScroll.firstElementChild;
+  const updateTopScroll = () => {
+    topScrollContent.style.width = `${table.scrollWidth}px`;
+    topScroll.hidden = table.scrollWidth <= tableWrap.clientWidth;
+  };
+  topScroll.addEventListener("scroll", () => {
+    if (tableWrap.scrollLeft !== topScroll.scrollLeft) tableWrap.scrollLeft = topScroll.scrollLeft;
+  });
+  tableWrap.addEventListener("scroll", () => {
+    if (topScroll.scrollLeft !== tableWrap.scrollLeft) topScroll.scrollLeft = tableWrap.scrollLeft;
+  });
+  updateTopScroll();
+  if ("ResizeObserver" in window) {
+    tableResizeObserver = new ResizeObserver(updateTopScroll);
+    tableResizeObserver.observe(tableWrap);
+    tableResizeObserver.observe(table);
+  }
+}
+
 function showInvestmentDetails(asset) {
+  const manualCountry = portfolio.countryOverrides?.[asset.investment] ?? "";
+  const canEditCountry = Boolean(manualCountry)
+    || (asset.countryWeights.length === 1
+      && String(asset.countryWeights[0].country ?? "").trim().toLocaleLowerCase() === "unallocated");
+  const investmentType = portfolio.investmentTypes?.[asset.investment] ?? guessInvestmentType(asset.investment);
+  const countrySuggestions = [...new Set([
+    ...portfolio.monthly.flatMap((row) => {
+      const weights = row.countryWeights ?? [{ country: row.country || "Unallocated" }];
+      return weights.map(({ country }) => country);
+    }),
+    ...Object.values(portfolio.countryOverrides ?? {}),
+  ])].sort((a, b) => a.localeCompare(b));
   const monthlyRows = portfolio.monthly
     .filter((row) => row.investment === asset.investment)
     .sort((a, b) => a.month.localeCompare(b.month));
@@ -571,18 +747,42 @@ function showInvestmentDetails(asset) {
     return `<tr><td>${escapeHtml(month)}</td><td>${money(contributionEur)}</td><td>${money(cumulativeInvestedByMonth.get(month))}</td><td>${sale?.proceeds ? money(sale.proceeds) : "—"}</td><td>${sale?.withdrawn ? money(sale.withdrawn) : "—"}</td><td>${sale?.income ? money(sale.income) : "—"}</td><td>${sale?.fees ? money(sale.fees) : "—"}</td><td>${sale?.hasUnknownBasis ? "—" : sale?.costBasis ? money(sale.costBasis) : "—"}</td><td>${!row || row.hasValue === false || row.value == null ? "—" : money(toEur(row.value, row.currency, row.inrPerEur))}</td></tr>`;
   }).join("");
   const countryRows = asset.countryWeights.map(({ country, weight }) => {
-    const amount = asset.contributionEur * weight / 100;
-    return `<tr><td>${escapeHtml(country)}</td><td>${weight.toFixed(2)}%</td><td>${money(amount, 2)}</td></tr>`;
+    const amount = asset.currentlyInvestedEur == null ? null : asset.currentlyInvestedEur * weight / 100;
+    return `<tr><td>${escapeHtml(country)}</td><td>${weight.toFixed(2)}%</td><td>${displayMoney(amount, 2)}</td></tr>`;
   }).join("");
   const dialog = document.querySelector("#investment-dialog");
   const source = asset.countryReferenceUrl
     ? `<a href="${escapeHtml(asset.countryReferenceUrl)}" target="_blank" rel="noreferrer">${escapeHtml(asset.countryReference)}</a>`
     : escapeHtml(asset.countryReference ?? "");
   dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">INVESTMENT DETAILS</p><h2>${escapeHtml(asset.investment)}</h2><p class="detail-subtitle">Invested ${money(asset.contributionEur)} · Current value ${money(asset.valueEur)} · Absolute return ${percent(asset.absoluteReturnPct)} · XIRR ${percent(asset.xirr)}</p></div><button class="dialog-close" aria-label="Close details">×</button></div>
-    ${asset.countryWeights.length > 1 || asset.countryWeights[0]?.country !== "Unallocated" ? `<section class="detail-section"><h3>Estimated country allocation of invested value</h3><div class="detail-table-wrap"><table><thead><tr><th>COUNTRY / REGION</th><th>INDEX WEIGHT</th><th>INVESTED AMOUNT</th></tr></thead><tbody>${countryRows}</tbody></table></div><p class="detail-note">${source ? `Reference: ${source}. ` : ""}Benchmark index weights are indicative, not a live breakdown of this specific fund. “Other” groups countries not listed individually.</p></section>` : ""}
+    <section class="detail-section"><h3>Investment allocation</h3><div class="allocation-edit-grid">
+      <label>Investment type<select id="investment-type-select">${INVESTMENT_TYPES.map((type) => `<option value="${escapeHtml(type)}" ${type === investmentType ? "selected" : ""}>${escapeHtml(type)}</option>`).join("")}</select></label>
+      ${canEditCountry ? `<label>Country for this holding<input id="investment-country-input" list="investment-country-options" value="${escapeHtml(manualCountry)}" placeholder="Enter a country" /><datalist id="investment-country-options">${countrySuggestions.map((country) => `<option value="${escapeHtml(country)}"></option>`).join("")}</datalist></label>` : `<p class="detail-note allocation-edit-note">Country exposure is estimated from the workbook investment name and benchmark weights.</p>`}
+    </div>${canEditCountry ? '<p class="detail-note">Assign a country to this unallocated holding. Leave it blank and save to clear a manual assignment.</p>' : ""}<button type="button" class="button button-outline allocation-save" id="save-investment-allocation">Save allocation</button></section>
+    ${asset.countryWeights.length > 1 || asset.countryWeights[0]?.country !== "Unallocated" ? `<section class="detail-section"><h3>${manualCountry ? "Country allocation" : "Estimated country allocation of invested value"}</h3><div class="detail-table-wrap"><table><thead><tr><th>COUNTRY / REGION</th><th>INDEX WEIGHT</th><th>INVESTED AMOUNT</th></tr></thead><tbody>${countryRows}</tbody></table></div><p class="detail-note">${source ? `Reference: ${source}. ` : ""}${manualCountry ? "This country was assigned in this browser." : "Benchmark index weights are indicative, not a live breakdown of this specific fund. “Other” groups countries not listed individually."}</p></section>` : ""}
     <section class="detail-section"><h3>Investment history chart</h3>${interactiveChartMarkup("investment-history-chart", asset.history, createAssetPerformanceSeries(asset), { metricControls: false })}</section>
     <section class="detail-section"><h3>Monthly history & transactions</h3><div class="detail-table-wrap"><table><thead><tr><th>MONTH</th><th>INVESTED</th><th>CUMULATIVE INVESTED</th><th>SALE PROCEEDS</th><th>WITHDRAWN</th><th>DIVIDENDS / INTEREST</th><th>FEES</th><th>COST BASIS</th><th>CURRENT VALUE</th></tr></thead><tbody>${historyRows || '<tr><td colspan="9">No monthly history available.</td></tr>'}</tbody></table></div></section>`;
   dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
+  dialog.querySelector("#save-investment-allocation").addEventListener("click", () => {
+    const countryOverrides = { ...portfolio.countryOverrides };
+    const typeOverrides = {
+      ...portfolio.investmentTypes,
+      [asset.investment]: dialog.querySelector("#investment-type-select").value,
+    };
+    if (canEditCountry) {
+      const country = dialog.querySelector("#investment-country-input").value.trim();
+      if (country) countryOverrides[asset.investment] = country;
+      else delete countryOverrides[asset.investment];
+    }
+    if (savePortfolio({ ...portfolio, countryOverrides, investmentTypes: typeOverrides })) {
+      const updatedMetrics = calculatePortfolio(
+        applyCountryOverrides(portfolio.monthly, portfolio.countryOverrides),
+        portfolio.transactions,
+      );
+      const updatedAsset = updatedMetrics.assets.find((entry) => entry.investment === asset.investment);
+      if (updatedAsset) showInvestmentDetails(updatedAsset);
+    }
+  });
   dialog.onclick = (event) => {
     if (event.target === dialog) dialog.close();
   };
@@ -591,7 +791,10 @@ function showInvestmentDetails(asset) {
 }
 
 function render() {
-  const metrics = calculatePortfolio(portfolio.monthly, portfolio.transactions);
+  const metrics = calculatePortfolio(
+    applyCountryOverrides(portfolio.monthly, portfolio.countryOverrides),
+    portfolio.transactions,
+  );
   const performanceSeries = createPerformanceSeries(
     metrics,
     portfolio.monthly,
@@ -609,6 +812,7 @@ function render() {
   const hasInvestments = portfolio.monthly.length > 0;
   const hasData = hasInvestments || portfolio.cashBalanceEur != null;
   const sortOptions = [
+    ["importedOrder", "Workbook order", null],
     ["invested", "Total invested", "contributionEur"],
     ["externalInvested", "Own money invested", "externalInvestedEur"],
     ["reinvested", "Profit reinvested", "reinvestedEur"],
@@ -623,10 +827,21 @@ function render() {
   ];
   const sortFields = Object.fromEntries(sortOptions.map(([key, , field]) => [key, field]));
   const sortOptionMarkup = (selectedKey, excludedKey = null) => sortOptions
-    .filter(([key]) => key !== excludedKey)
+    .filter(([key]) => key !== excludedKey && key !== "importedOrder")
     .map(([key, label]) => `<option value="${key}" ${selectedKey === key ? "selected" : ""}>${label}</option>`)
     .join("");
-  const rankedAssets = rankAssets(metrics.assets, sortFields[sortBy], sortFields[sortThenBy]);
+  const countries = countriesForAssets(metrics.assets);
+  if (selectedCountry && !countries.includes(selectedCountry)) selectedCountry = "";
+  const countryFilterMarkup = `<label class="sort-control"><span>COUNTRY</span><select id="country-filter" aria-label="Filter investment list by country"><option value="">All countries</option>${countries.map((country) => `<option value="${escapeHtml(country)}" ${selectedCountry === country ? "selected" : ""}>${escapeHtml(country)}</option>`).join("")}</select></label>`;
+  const rankedAssets = sortBy === "importedOrder"
+    ? metrics.assets
+    : rankAssets(metrics.assets, sortFields[sortBy], sortFields[sortThenBy]);
+  const visibleAssets = selectedCountry
+    ? rankedAssets.filter((asset) => asset.countryWeights.some(({ country, weight }) => country === selectedCountry && weight > 0))
+    : rankedAssets;
+  const investmentBreakdownCopy = selectedCountry
+    ? `Showing investments allocated to ${selectedCountry}. Portfolio metrics and charts remain overall.`
+    : "Realised includes sale profit, fees, dividends and interest. Total profit = realised + unrealised.";
   const columnToggleMarkup = INVESTMENT_COLUMNS.map(([key, label]) => `<label><input type="checkbox" data-column-toggle="${key}" ${visibleInvestmentColumns.has(key) ? "checked" : ""} /><span>${label}</span></label>`).join("");
   app.innerHTML = `
     <div class="shell">
@@ -674,11 +889,13 @@ function render() {
           <article class="panel allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Country allocation</h2></div><span class="subtle-label">BY CURRENTLY INVESTED</span></div>${countryAllocation(metrics.assets)}</article>
         </section>
 
+        <section class="panel type-allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHAT IT'S INVESTED IN</p><h2>Investment types</h2><p class="section-copy">Estimated from investment names; update a type in investment details.</p></div><span class="subtle-label">ALL COUNTRIES</span></div>${investmentTypeAllocation(metrics.assets)}</section>
+
         <section class="panel investments-panel">
-          <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Realised includes sale profit, fees, dividends and interest. Total profit = realised + unrealised.</p></div>
-            ${hasInvestments ? `<div class="heading-tools"><div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking"><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label><details class="column-visibility"><summary>Columns</summary><div class="column-visibility-options"><strong>Show columns</strong>${columnToggleMarkup}</div></details></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
+          <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">${escapeHtml(investmentBreakdownCopy)}</p></div>
+            ${hasInvestments ? `<div class="heading-tools">${countryFilterMarkup}<div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="importedOrder" ${sortBy === "importedOrder" ? "selected" : ""}>Workbook order</option><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking" ${sortBy === "importedOrder" ? "disabled" : ""}><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label><details class="column-visibility"><summary>Columns</summary><div class="column-visibility-options"><strong>Show columns</strong>${columnToggleMarkup}</div></details></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
-          <div class="table-wrap"><table><thead><tr><th>INVESTMENT</th>${INVESTMENT_COLUMNS.map(([key, label]) => `<th data-investment-column="${key}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}>${label.toUpperCase()}</th>`).join("")}</tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
+          <div class="table-scroll-top" id="table-scroll-top" role="region" aria-label="Scroll investment table horizontally" aria-controls="investment-table" tabindex="0"><div></div></div><div class="table-wrap" id="investment-table-wrap"><table id="investment-table"><thead><tr><th>INVESTMENT</th>${INVESTMENT_COLUMNS.map(([key, label]) => `<th data-investment-column="${key}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}>${label.toUpperCase()}</th>`).join("")}</tr></thead><tbody>${assetRows(visibleAssets, selectedCountry ? `No investments allocated to ${selectedCountry}.` : "Import a workbook to see your investments.")}</tbody></table></div>
         </section>
 
         <section class="panel performance-panel additional-performance-panel"><div class="panel-heading"><div><p class="eyebrow">INVESTMENT COMPARISON</p><h2>Portfolio and selected investments</h2><p class="section-copy">${escapeHtml(chartSelectionDescription)}</p></div><span class="period-pill">${metrics.history.length ? `${metrics.history.length} MONTHS` : "MONTHLY VIEW"}</span></div>
@@ -689,8 +906,9 @@ function render() {
         <p class="disclaimer">For personal tracking and informational purposes only. This app does not provide investment or tax advice.</p>
       </main>
     </div>`;
-  app.insertAdjacentHTML("beforeend", '<dialog class="detail-dialog" id="investment-dialog"></dialog>');
+  app.insertAdjacentHTML("beforeend", '<dialog class="detail-dialog" id="investment-dialog"></dialog><dialog class="detail-dialog column-mapping-dialog" id="column-mapping-dialog"></dialog>');
   bindChartInteraction(metrics.history);
+  bindTableScrolling();
   bindInteractiveChart("detailed-performance-chart", metrics.history, performanceSeries);
   document.querySelectorAll("[data-investment-toggle]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -725,11 +943,15 @@ function render() {
   document.querySelector("#welcome-template")?.addEventListener("click", downloadTemplate);
   document.querySelector("#sort-select")?.addEventListener("change", (event) => {
     sortBy = event.target.value;
-    if (sortThenBy === sortBy) sortThenBy = "";
+    if (sortBy === "importedOrder" || sortThenBy === sortBy) sortThenBy = "";
     render();
   });
   document.querySelector("#sort-then-select")?.addEventListener("change", (event) => {
     sortThenBy = event.target.value;
+    render();
+  });
+  document.querySelector("#country-filter")?.addEventListener("change", (event) => {
+    selectedCountry = event.target.value;
     render();
   });
   document.querySelectorAll("[data-column-toggle]").forEach((input) => {
@@ -743,7 +965,7 @@ function render() {
   document.querySelector("#clear-button")?.addEventListener("click", () => {
     if (window.confirm("Clear all investment data saved in this browser? This cannot be undone.")) {
       localStorage.removeItem(STORAGE_KEY);
-      portfolio = { monthly: [], transactions: [] };
+      portfolio = { monthly: [], transactions: [], countryOverrides: {}, investmentTypes: {} };
       render();
     }
   });
@@ -755,9 +977,11 @@ fileInput.addEventListener("change", async () => {
   if (!file) return;
   if (!window.confirm("Importing this workbook replaces the portfolio currently saved in this browser.")) return;
   try {
-    const { parseWorkbook } = await import("./importer.js");
-    const imported = parseWorkbook(await file.arrayBuffer());
-    savePortfolio(imported);
+    const { getWorkbookColumnOptions, parseWorkbook } = await import("./importer.js");
+    const buffer = await file.arrayBuffer();
+    const options = getWorkbookColumnOptions(buffer);
+    if (options) showColumnMappingDialog(buffer, options, parseWorkbook);
+    else savePortfolio(parseWorkbook(buffer));
   } catch (error) {
     window.alert(`Could not import workbook: ${error.message}`);
   }

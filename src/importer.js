@@ -18,6 +18,11 @@ const REQUIRED_TRANSACTION_COLUMNS = [
   "inr_per_eur",
   "cost_basis",
 ];
+const DEFAULT_COLUMN_MAPPING = {
+  eurColumns: Array.from({ length: 10 }, (_, index) => index + 1),
+  inrColumns: Array.from({ length: 17 }, (_, index) => index + 11),
+  rateColumn: 30,
+};
 
 function headerKey(value) {
   return String(value ?? "")
@@ -79,6 +84,17 @@ function normalizedDate(value) {
 function endOfMonth(month) {
   const [year, monthNumber] = month.split("-").map(Number);
   return new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
+}
+
+function columnLetter(index) {
+  let number = index + 1;
+  let label = "";
+  while (number > 0) {
+    const remainder = (number - 1) % 26;
+    label = String.fromCharCode(65 + remainder) + label;
+    number = Math.floor((number - 1) / 26);
+  }
+  return label;
 }
 
 function readTable(sheet) {
@@ -259,7 +275,61 @@ function sheetNamed(workbook, names) {
   return name ? workbook.Sheets[name] : null;
 }
 
-function readWideSheet(sheet, sheetName, { optional = false, allowNegativeAmounts = false } = {}) {
+export function getWorkbookColumnOptions(buffer) {
+  const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
+  const sheet = sheetNamed(workbook, ["Summary_Invested"]);
+  if (!sheet) return null;
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true, blankrows: true });
+  const headers = rows[0] ?? [];
+  const selectableIndices = new Set([
+    ...DEFAULT_COLUMN_MAPPING.eurColumns,
+    ...DEFAULT_COLUMN_MAPPING.inrColumns,
+    DEFAULT_COLUMN_MAPPING.rateColumn,
+    ...headers.map((header, index) => text(header) ? index : -1).filter((index) => index > 0),
+  ]);
+  const columns = [...selectableIndices].sort((a, b) => a - b).map((index) => ({
+    index,
+    letter: columnLetter(index),
+    name: text(headers[index]) || "(blank header)",
+  }));
+  return {
+    columns,
+    defaults: {
+      eurColumns: [...DEFAULT_COLUMN_MAPPING.eurColumns],
+      inrColumns: [...DEFAULT_COLUMN_MAPPING.inrColumns],
+      rateColumn: DEFAULT_COLUMN_MAPPING.rateColumn,
+    },
+  };
+}
+
+function normalizeColumnMapping(mapping) {
+  const selected = mapping ?? DEFAULT_COLUMN_MAPPING;
+  if (!Array.isArray(selected.eurColumns) || !Array.isArray(selected.inrColumns)) {
+    throw new Error("Select the EUR and INR amount columns.");
+  }
+  const eurColumns = selected.eurColumns;
+  const inrColumns = selected.inrColumns;
+  const allAmountColumns = [...eurColumns, ...inrColumns];
+  if (allAmountColumns.length === 0) throw new Error("Select at least one EUR or INR amount column.");
+  if (allAmountColumns.some((index) => !Number.isInteger(index) || index < 1)) {
+    throw new Error("Amount columns must be selected from columns B onward.");
+  }
+  if (new Set(eurColumns).size !== eurColumns.length || new Set(inrColumns).size !== inrColumns.length) {
+    throw new Error("A column cannot be selected more than once for the same currency.");
+  }
+  if (eurColumns.some((index) => inrColumns.includes(index))) {
+    throw new Error("A column cannot be selected for both EUR and INR amounts.");
+  }
+  if (!Number.isInteger(selected.rateColumn) || selected.rateColumn < 1) {
+    throw new Error("Select the column containing the INR-per-EUR exchange rate.");
+  }
+  if (allAmountColumns.includes(selected.rateColumn)) {
+    throw new Error("The exchange-rate column cannot also be an EUR or INR amount column.");
+  }
+  return { eurColumns, inrColumns, rateColumn: selected.rateColumn };
+}
+
+function readWideSheet(sheet, sheetName, columnMapping, { optional = false, allowNegativeAmounts = false } = {}) {
   if (!sheet) return null;
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true, blankrows: true });
   if (rows.length < 2 && !optional) throw new Error(`${sheetName} sheet needs a header row and at least one month of data.`);
@@ -267,8 +337,8 @@ function readWideSheet(sheet, sheetName, { optional = false, allowNegativeAmount
   const headers = rows[0] ?? [];
   const investments = [];
   const seen = new Set();
-  for (const [currency, start, end] of [["EUR", 1, 11], ["INR", 11, 28]]) {
-    for (let column = start; column < end; column += 1) {
+  for (const [currency, columns] of [["EUR", columnMapping.eurColumns], ["INR", columnMapping.inrColumns]]) {
+    for (const column of columns) {
       const name = text(headers[column]);
       if (!name) continue;
       const key = `${currency}\u0000${name.toLocaleLowerCase()}`;
@@ -277,8 +347,9 @@ function readWideSheet(sheet, sheetName, { optional = false, allowNegativeAmount
       investments.push({ name, key, currency, column });
     }
   }
+  investments.sort((a, b) => a.column - b.column);
   if (!investments.length) {
-    throw new Error(`${sheetName} needs investment names in columns B:K (EUR) or L:AB (INR).`);
+    throw new Error(`${sheetName} has no investment names in the selected EUR or INR columns.`);
   }
 
   const months = new Map();
@@ -288,10 +359,10 @@ function readWideSheet(sheet, sheetName, { optional = false, allowNegativeAmount
     const month = normalizedMonth(cells[0]);
     if (!month) throw new Error(`${sheetName} row ${index + 1}: enter a valid month in column A.`);
     if (months.has(month)) throw new Error(`${sheetName} row ${index + 1}: ${month} appears more than once.`);
-    const exchangeValue = cells[30];
+    const exchangeValue = cells[columnMapping.rateColumn];
     const inrPerEur = exchangeValue === "" || exchangeValue == null
       ? NaN
-      : positiveNumber(exchangeValue, "EUR to INR exchange rate (column AE)", index + 1, { allowZero: false });
+      : positiveNumber(exchangeValue, `INR per EUR exchange rate (column ${columnLetter(columnMapping.rateColumn)})`, index + 1, { allowZero: false });
     const entered = new Set();
     const values = new Map();
     for (const investment of investments) {
@@ -305,7 +376,7 @@ function readWideSheet(sheet, sheetName, { optional = false, allowNegativeAmount
     if (investments.some((investment) => (
       investment.currency === "INR" && values.get(investment.key) !== 0
     )) && !Number.isFinite(inrPerEur)) {
-      throw new Error(`${sheetName} row ${index + 1}: enter the EUR to INR exchange rate in column AE.`);
+      throw new Error(`${sheetName} row ${index + 1}: enter the INR per EUR exchange rate in column ${columnLetter(columnMapping.rateColumn)}.`);
     }
     months.set(month, { month, inrPerEur, values, entered });
   }
@@ -384,9 +455,10 @@ function countryExposure(investment) {
   return { weights: [{ country: "Unallocated", weight: 100 }], reference: null };
 }
 
-function parseWideWorkbook(workbook) {
-  const invested = readWideSheet(sheetNamed(workbook, ["Summary_Invested"]), "Summary_Invested");
-  const current = readWideSheet(sheetNamed(workbook, ["Current_Value"]), "Current_Value");
+function parseWideWorkbook(workbook, selectedColumnMapping) {
+  const columnMapping = normalizeColumnMapping(selectedColumnMapping);
+  const invested = readWideSheet(sheetNamed(workbook, ["Summary_Invested"]), "Summary_Invested", columnMapping);
+  const current = readWideSheet(sheetNamed(workbook, ["Current_Value"]), "Current_Value", columnMapping);
   if (!invested || !current) {
     throw new Error('Workbook must contain "Summary_Invested" and "Current_Value" sheets.');
   }
@@ -396,13 +468,13 @@ function parseWideWorkbook(workbook) {
   const saleCostBasisSheet = sheetNamed(workbook, ["Sale_Cost_Basis"]);
   const incomeFeesSheet = sheetNamed(workbook, ["Income_Fees"]);
   const reinvestedSheet = sheetNamed(workbook, ["Profits_Reinvested", "Reinvested"]);
-  const withdrawals = readWideSheet(withdrawalsSheet, "withdrawls", { optional: true });
-  const saleCostBasis = readWideSheet(saleCostBasisSheet, "Sale_Cost_Basis", { optional: true });
-  const incomeFees = readWideSheet(incomeFeesSheet, "Income_Fees", { optional: true, allowNegativeAmounts: true });
+  const withdrawals = readWideSheet(withdrawalsSheet, "withdrawls", columnMapping, { optional: true });
+  const saleCostBasis = readWideSheet(saleCostBasisSheet, "Sale_Cost_Basis", columnMapping, { optional: true });
+  const incomeFees = readWideSheet(incomeFeesSheet, "Income_Fees", columnMapping, { optional: true, allowNegativeAmounts: true });
   const reinvestedSheetName = reinvestedSheet
     ? workbook.SheetNames.find((name) => workbook.Sheets[name] === reinvestedSheet) ?? "Profits_Reinvested"
     : "Profits_Reinvested";
-  const reinvested = readWideSheet(reinvestedSheet, reinvestedSheetName, { optional: true });
+  const reinvested = readWideSheet(reinvestedSheet, reinvestedSheetName, columnMapping, { optional: true });
   checkMatchingInvestments(invested, withdrawals, "withdrawls");
   checkMatchingInvestments(invested, saleCostBasis, "Sale_Cost_Basis");
   checkMatchingInvestments(invested, incomeFees, "Income_Fees");
@@ -632,10 +704,10 @@ function parseWideWorkbook(workbook) {
   return { monthly, transactions, cashBalanceEur };
 }
 
-export function parseWorkbook(buffer) {
+export function parseWorkbook(buffer, columnMapping) {
   const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
   if (sheetNamed(workbook, ["Summary_Invested"]) || sheetNamed(workbook, ["Current_Value"])) {
-    return parseWideWorkbook(workbook);
+    return parseWideWorkbook(workbook, columnMapping);
   }
   return parseLegacyWorkbook(workbook);
 }

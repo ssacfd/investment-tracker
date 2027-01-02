@@ -138,6 +138,15 @@ h2 { font: 600 16px system-ui, sans-serif; letter-spacing: -.035em; margin: 0; }
 .legend-row strong { color: #34433a; font: 500 9px ui-monospace, monospace; }
 .legend-name { gap: 7px; min-width: 0; }
 .legend-name i { display: inline-block; width: 7px; height: 7px; flex: 0 0 7px; border-radius: 2px; background: var(--swatch); }
+.type-allocation-panel { margin-bottom: 16px; padding: 21px 22px 18px; }
+.type-allocation { display: grid; grid-template-columns: 190px minmax(0,1fr); gap: 20px; align-items: center; margin-top: 12px; }
+.type-pie { display: block; width: 170px; height: 170px; }
+.type-legend { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 9px 18px; }
+.type-legend-row,.type-legend-row > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.type-legend-row { justify-content: space-between; color: #566159; font-size: 10px; }
+.type-legend-row i { display: inline-block; width: 9px; height: 9px; flex: 0 0 9px; border-radius: 2px; background: var(--swatch); }
+.type-legend-row strong { color: #34433a; font: 500 9px ui-monospace,monospace; white-space: nowrap; }
+.allocation-note { margin: 4px 0 0 210px; color: #89938b; font-size: 9px; line-height: 1.5; }
 .investments-panel { overflow: hidden; }
 .investments-heading { align-items: center; padding: 22px 23px 17px; }
 .investments-heading .eyebrow { margin-bottom: 6px; }
@@ -157,6 +166,9 @@ h2 { font: 600 16px system-ui, sans-serif; letter-spacing: -.035em; margin: 0; }
 .total-profit { text-align: right; }
 .total-profit span { display: block; margin-bottom: 6px; font-size: 8px; }
 .total-profit strong { font: 600 18px system-ui, sans-serif; }
+.table-scroll-top { width: 100%; height: 14px; overflow-x: auto; overflow-y: hidden; }
+.table-scroll-top > div { height: 1px; }
+.table-scroll-top[hidden] { display: none; }
 .table-wrap { width: 100%; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th[hidden],td[hidden] { display: none; }
@@ -218,6 +230,21 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .detail-section + .detail-section { border-top: 1px solid var(--line); }
 .detail-section h3 { margin: 0 0 12px; font: 600 13px system-ui, sans-serif; }
 .detail-section .chart-controls { margin-top: 0; }
+.column-mapping-dialog { width: min(760px, calc(100vw - 28px)); }
+.column-mapping-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.column-mapping-form label { display: grid; align-content: start; gap: 6px; color: #536057; font-size: 11px; font-weight: 600; }
+.column-mapping-form label:last-child { grid-column: 1 / -1; max-width: 360px; }
+.column-mapping-form small { color: #89938b; font-size: 9px; font-weight: 400; }
+.column-mapping-form select { width: 100%; min-height: 38px; padding: 7px; border: 1px solid #e3e9e3; border-radius: 6px; color: #47544b; background: white; font: 11px system-ui, sans-serif; }
+.column-mapping-form select[multiple] { min-height: 176px; }
+.column-mapping-form option { padding: 4px; }
+.column-mapping-actions { display: flex; justify-content: space-between; align-items: center; gap: 9px; margin-top: 16px; }
+.mapping-error { margin-bottom: 0; }
+.allocation-edit-grid { display: grid; grid-template-columns: minmax(190px, .7fr) minmax(240px, 1fr); align-items: end; gap: 15px; }
+.allocation-edit-grid label { display: grid; gap: 6px; color: #68746c; font-size: 10px; }
+.allocation-edit-grid select,.allocation-edit-grid input { width: 100%; min-height: 35px; padding: 7px 9px; border: 1px solid #e3e9e3; border-radius: 6px; color: #47544b; background: white; font: 11px system-ui, sans-serif; }
+.allocation-edit-note { align-self: center; margin: 0; }
+.allocation-save { margin-top: 13px; }
 .detail-table-wrap { width: 100%; overflow-x: auto; border: 1px solid #edf0ec; border-radius: 7px; }
 .detail-table-wrap table { min-width: 560px; }
 .detail-table-wrap th { background: #f8f9f6; }
@@ -231,6 +258,7 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
   .chart-grid { grid-template-columns: 1fr; }
   .allocation-panel { min-height: 270px; }
   .allocation { min-height: 200px; justify-content: center; }
+  .type-allocation { grid-template-columns: 170px minmax(0,1fr); gap: 12px; }
 }
 @media (min-width: 901px) and (max-width: 1100px) {
   .metric-grid { grid-template-columns: repeat(3,1fr); }
@@ -260,6 +288,13 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
   .line-chart { height: 192px; }
   .chart-legend { padding-left: 27px; gap: 12px; font-size: 8px; }
   .allocation { grid-template-columns: 132px 1fr; gap: 4px; }
+  .type-allocation-panel { padding: 17px 13px 15px; }
+  .type-allocation { grid-template-columns: 1fr; justify-items: center; gap: 12px; }
+  .type-legend { width: 100%; grid-template-columns: 1fr; }
+  .allocation-note { margin: 10px 0 0; }
+  .allocation-edit-grid { grid-template-columns: 1fr; }
+  .column-mapping-form { grid-template-columns: 1fr; gap: 12px; }
+  .column-mapping-form label:last-child { grid-column: auto; max-width: none; }
   .donut { width: 130px; height: 130px; }
   .legend { gap: 9px; }
   .legend-row { font-size: 9px; }

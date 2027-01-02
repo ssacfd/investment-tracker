@@ -77,6 +77,7 @@
       <section>
         <h2>Investment table: profit and absolute return</h2>
         <p>The columns are total invested, own money invested, profit reinvested, currently invested, current value, realised, unrealised, dividends / interests, total profit, absolute return, and XIRR.</p>
+        <p>The table initially shows currently invested, current value, unrealised, dividends / interests, total profit, absolute return, and XIRR. Use <strong>Columns</strong> to show the other metrics. <strong>Rank by → Workbook order</strong> follows the order of investments in the imported workbook.</p>
         <ul>
           <li><strong>Realised:</strong> add each sale’s proceeds minus the entered cost basis for the portion sold, signed fees, dividends, and interest. Fees are negative entries in <code>Income_Fees</code>; dividends and interest are positive entries.</li>
           <li><strong>Unrealised:</strong> latest current value minus remaining cost basis. <code>Remaining cost basis = total invested − sold cost basis</code>. For INR holdings, latest current value is converted at the latest valuation rate while EUR cost basis remains at its recorded purchase/event rates, so this amount includes FX movement.</li>
@@ -103,7 +104,8 @@
 
       <section>
         <h2>Country allocation</h2>
-        <p>Country allocation is based on currently invested cost basis (total purchase basis minus the cost basis of sold units), not current market value. For each investment, its currently invested amount is multiplied by each country’s estimated benchmark weight; amounts are then summed by country. Investments with unavailable cost basis, such as a sale missing its cost basis, are omitted. INR-denominated holdings are attributed to India and S&amp;P 500 to the United States. MSCI benchmark weights are estimates and may not match a specific fund’s live holdings.</p>
+        <p>Country allocation is based on currently invested cost basis (total purchase basis minus the cost basis of sold units), not current market value. For each investment, its currently invested amount is multiplied by each country’s estimated benchmark weight; amounts are then summed by country. Investments with unavailable cost basis, such as a sale missing its cost basis, are omitted. INR-denominated holdings are attributed to India and S&amp;P 500 to the United States. MSCI benchmark weights are estimates and may not match a specific fund’s live holdings. Holdings with no country estimate can be assigned a country in investment details; these assignments are stored locally and kept when importing an updated workbook. The country selector filters only the investment table, not portfolio totals or charts.</p>
+        <p>The investment-type pie chart groups holdings into ETFs, Stocks, Land, FD / RD / Bonds, Gold, and Unclassified. It guesses a type from the investment name; change a guess in investment details. The chart sums currently invested cost basis in EUR across all countries. Holdings with unavailable cost basis are omitted, and the country filter does not change the type chart.</p>
       </section>
 
       <p class="note">Calculations do not account for taxes, unrecorded fees, or detailed tax-lot accounting. Enter fees in the optional <code>Income_Fees</code> sheet to include them. XIRR can be unavailable when the available cash flows do not define a valid rate. Benchmark comparison is not currently included.</p>

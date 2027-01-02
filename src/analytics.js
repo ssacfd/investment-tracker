@@ -1,3 +1,46 @@
+export const INVESTMENT_TYPES = ["ETFs", "Stocks", "Land", "FD / RD / Bonds", "Gold", "Unclassified"];
+
+export function guessInvestmentType(investment) {
+  const name = String(investment ?? "").normalize("NFKD").toLowerCase();
+  if (/\b(etf|index|msci|s\s*&?\s*p\s*500|sp500)\b/.test(name)) return "ETFs";
+  if (/\b(land|plot|property|real estate)\b/.test(name)) return "Land";
+  if (/\b(fd|fixed deposit|rd|recurring deposit|bonds?)\b/.test(name)) return "FD / RD / Bonds";
+  if (/\bgold\b/.test(name)) return "Gold";
+  if (/\b(stocks?|shares?|equity)\b/.test(name)) return "Stocks";
+  return "Unclassified";
+}
+
+export function calculateInvestmentTypeAllocation(assets, typeOverrides = {}) {
+  const totals = new Map(INVESTMENT_TYPES.map((type) => [type, 0]));
+  for (const asset of assets) {
+    const amount = asset.currentlyInvestedEur;
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const type = typeOverrides[asset.investment] ?? guessInvestmentType(asset.investment);
+    const category = INVESTMENT_TYPES.includes(type) ? type : "Unclassified";
+    totals.set(category, totals.get(category) + amount);
+  }
+  return INVESTMENT_TYPES
+    .map((type) => ({ type, amountEur: totals.get(type) }))
+    .filter(({ amountEur }) => amountEur > 0);
+}
+
+export function applyCountryOverrides(monthly, countryOverrides = {}) {
+  return monthly.map((row) => {
+    const country = String(countryOverrides[row.investment] ?? "").trim();
+    const weights = row.countryWeights ?? [{ country: row.country || "Unallocated", weight: 100 }];
+    const isUnallocated = weights.length === 1
+      && String(weights[0].country ?? "").trim().toLocaleLowerCase() === "unallocated";
+    if (!country || !isUnallocated) return row;
+    return {
+      ...row,
+      country,
+      countryWeights: [{ country, weight: 100 }],
+      countryReference: "Manually assigned in this browser",
+      countryReferenceUrl: null,
+    };
+  });
+}
+
 export function toEur(amount, currency, inrPerEur = 1) {
   if (currency === "EUR") return amount;
   if (currency === "INR" && inrPerEur > 0) return amount / inrPerEur;

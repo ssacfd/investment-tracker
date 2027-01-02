@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateCountryAllocation, calculatePortfolio, calculateXirr, rankAssets, toEur } from "../src/analytics.js";
+import {
+  applyCountryOverrides,
+  calculateCountryAllocation,
+  calculateInvestmentTypeAllocation,
+  calculatePortfolio,
+  calculateXirr,
+  guessInvestmentType,
+  rankAssets,
+  toEur,
+} from "../src/analytics.js";
 
 test("converts INR to the EUR reporting currency using INR per EUR", () => {
   assert.equal(toEur(900, "INR", 90), 10);
@@ -540,4 +549,44 @@ test("uses a known INR transaction rate when valuation rows have no rate", () =>
 
   assert.equal(result.assets[0].realizedProfitOriginal, 90);
   assert.equal(result.assets[0].realizedProfitEur, 1);
+});
+
+test("applies manual country assignments only to unallocated holdings", () => {
+  const rows = [
+    { investment: "Unallocated ETF", country: "unallocated" },
+    {
+      investment: "Global ETF",
+      country: "Multiple countries",
+      countryWeights: [{ country: "Japan", weight: 60 }, { country: "France", weight: 40 }],
+    },
+  ];
+
+  const result = applyCountryOverrides(rows, {
+    "Unallocated ETF": "India",
+    "Global ETF": "Canada",
+  });
+
+  assert.deepEqual(result[0].countryWeights, [{ country: "India", weight: 100 }]);
+  assert.equal(result[0].countryReference, "Manually assigned in this browser");
+  assert.deepEqual(result[1].countryWeights, rows[1].countryWeights);
+});
+
+test("guesses investment types from names and totals type allocation by invested cost basis", () => {
+  assert.equal(guessInvestmentType("MSCI World ETF"), "ETFs");
+  assert.equal(guessInvestmentType("Bonds"), "FD / RD / Bonds");
+  assert.equal(guessInvestmentType("Family Plot of Land"), "Land");
+  assert.equal(guessInvestmentType("Gold"), "Gold");
+  assert.equal(guessInvestmentType("Company shares"), "Stocks");
+  assert.equal(guessInvestmentType("Other holding"), "Unclassified");
+
+  assert.deepEqual(calculateInvestmentTypeAllocation([
+    { investment: "World ETF", currentlyInvestedEur: 100 },
+    { investment: "Local Stock", currentlyInvestedEur: 50 },
+    { investment: "Unpriced Bond", currentlyInvestedEur: null },
+    { investment: "Manual type", currentlyInvestedEur: 25 },
+  ], { "Manual type": "Gold" }), [
+    { type: "ETFs", amountEur: 100 },
+    { type: "Stocks", amountEur: 50 },
+    { type: "Gold", amountEur: 25 },
+  ]);
 });

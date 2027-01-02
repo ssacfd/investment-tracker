@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as XLSX from "@e965/xlsx";
 import { calculatePortfolio } from "../src/analytics.js";
-import { parseWorkbook } from "../src/importer.js";
+import { getWorkbookColumnOptions, parseWorkbook } from "../src/importer.js";
 
 function workbookBuffer(monthlyRows, transactionRows = []) {
   const workbook = XLSX.utils.book_new();
@@ -14,20 +14,24 @@ function workbookBuffer(monthlyRows, transactionRows = []) {
 function matrixSheet(investedRows, {
   eur = ["Euro fund"],
   inr = ["India ETF"],
+  eurStart = 1,
+  inrStart = 11,
+  rateColumn = 30,
 } = {}) {
-  const headers = Array(31).fill("");
+  const width = Math.max(31, rateColumn + 1, eurStart + eur.length, inrStart + inr.length);
+  const headers = Array(width).fill("");
   headers[0] = "Month";
-  eur.forEach((name, index) => { headers[index + 1] = name; });
-  inr.forEach((name, index) => { headers[index + 11] = name; });
+  eur.forEach((name, index) => { headers[index + eurStart] = name; });
+  inr.forEach((name, index) => { headers[index + inrStart] = name; });
   headers[28] = "Monthly Sum";
-  headers[30] = "EUR to INR";
+  headers[rateColumn] = "EUR to INR";
   const rows = [headers];
   for (const { month, eurAmounts = [], inrAmounts = [], rate = 90 } of investedRows) {
-    const row = Array(31).fill("");
+    const row = Array(width).fill("");
     row[0] = month;
-    eurAmounts.forEach((amount, index) => { row[index + 1] = amount; });
-    inrAmounts.forEach((amount, index) => { row[index + 11] = amount; });
-    row[30] = rate;
+    eurAmounts.forEach((amount, index) => { row[index + eurStart] = amount; });
+    inrAmounts.forEach((amount, index) => { row[index + inrStart] = amount; });
+    row[rateColumn] = rate;
     rows.push(row);
   }
   return XLSX.utils.aoa_to_sheet(rows);
@@ -159,6 +163,51 @@ test("imports the existing matrix workbook with only its two required sheets", (
   assert.equal(analyzedEuro.contributionEur, 150);
   assert.equal(analyzedEuro.valueEur, 180);
   assert.deepEqual(data.transactions, []);
+});
+
+test("uses a workbook-wide custom mapping for currency and exchange-rate columns", () => {
+  const workbook = XLSX.utils.book_new();
+  const layout = {
+    eur: ["Euro fund"],
+    inr: ["India ETF"],
+    eurStart: 4,
+    inrStart: 2,
+    rateColumn: 6,
+  };
+  const row = { month: "2025-01", eurAmounts: [100], inrAmounts: [9000], rate: 90 };
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([row], layout), "Summary_Invested");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { ...row, eurAmounts: [120], inrAmounts: [9900], rate: 100 },
+  ], layout), "Current_Value");
+  XLSX.utils.book_append_sheet(workbook, matrixSheet([
+    { month: "2025-01", eurAmounts: [5], inrAmounts: [-900], rate: 90 },
+  ], layout), "Income_Fees");
+
+  const data = parseWorkbook(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }), {
+    eurColumns: [4],
+    inrColumns: [2],
+    rateColumn: 6,
+  });
+
+  const euro = data.monthly.find((item) => item.investment === "Euro fund");
+  const india = data.monthly.find((item) => item.investment === "India ETF");
+  assert.equal(euro.contribution, 100);
+  assert.equal(india.contribution, 100);
+  assert.equal(india.value, 99);
+  assert.deepEqual(data.monthly.slice(0, 2).map((item) => item.investment), ["India ETF", "Euro fund"]);
+  assert.equal(data.transactions.find((item) => item.type === "income").amount, 5);
+  assert.equal(data.transactions.find((item) => item.type === "fee").amount, -10);
+});
+
+test("offers existing workbook columns as the default mapping", () => {
+  const options = getWorkbookColumnOptions(wideWorkbook());
+
+  assert.deepEqual(options.defaults, {
+    eurColumns: Array.from({ length: 10 }, (_, index) => index + 1),
+    inrColumns: Array.from({ length: 17 }, (_, index) => index + 11),
+    rateColumn: 30,
+  });
+  assert.equal(options.columns.find(({ index }) => index === 30).letter, "AE");
 });
 
 test("keeps Cash out of investment calculations and preserves INR display values", () => {
