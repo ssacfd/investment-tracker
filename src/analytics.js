@@ -136,6 +136,7 @@ export function calculatePortfolio(monthly, transactions = []) {
     const valueEur = hasValue ? toEur(row.value, row.currency, row.inrPerEur) : null;
     const holding = holdings.get(row.investment) ?? {
       investment: row.investment,
+      importedOrder: holdings.size,
       originalCurrency: row.originalCurrency ?? row.currency,
       originalContribution: 0,
       reinvestedEur: 0,
@@ -305,6 +306,7 @@ export function calculatePortfolio(monthly, transactions = []) {
     const absoluteReturnPct = externalInvestedEur === 0 ? null : totalProfitEur / externalInvestedEur;
     return {
       investment: holding.investment,
+      importedOrder: holding.importedOrder,
       originalCurrency: holding.originalCurrency,
       originalContribution: holding.originalContribution,
       valueEur: latest?.valueEur ?? 0,

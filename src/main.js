@@ -52,7 +52,6 @@ let columnMapping = null;
 let storageNotice = "";
 let sortBy = "profit";
 let sortThenBy = "";
-let selectedCountry = "";
 let visibleInvestmentColumns = new Set([
   "currentlyInvested",
   "currentValue",
@@ -631,7 +630,7 @@ function investmentTypeAllocation(assets) {
     const color = COLORS[INVESTMENT_TYPES.indexOf(type) % COLORS.length];
     return `<button type="button" class="type-legend-row" data-type-select="${escapeHtml(type)}"><span><i style="--swatch:${color}"></i>${escapeHtml(type)}</span><strong>${money(amountEur)} · ${percent(amountEur / total)}</strong></button>`;
   }).join("");
-  return `<div class="type-allocation"><svg class="type-pie" viewBox="0 0 170 170" role="group" aria-label="Currently invested cost basis by investment type">${segments}</svg><div class="type-legend">${legend}</div></div><p class="allocation-note">Currently invested cost basis · EUR. Holdings with unavailable sale cost basis are omitted.</p>`;
+  return `<div class="type-allocation"><svg class="type-pie" viewBox="0 0 170 170" role="group" aria-label="Currently invested cost basis by investment type">${segments}<circle cx="${center}" cy="${center}" r="37" fill="#fff"/><text x="${center}" y="83" text-anchor="middle" class="type-pie-total">${money(total)}</text><text x="${center}" y="96" text-anchor="middle" class="type-pie-total-label">TOTAL EUR</text></svg><div class="type-legend">${legend}</div></div><p class="allocation-note">Currently invested cost basis · EUR. Holdings with unavailable sale cost basis are omitted.</p>`;
 }
 
 function investmentTypeFor(asset) {
@@ -694,16 +693,12 @@ function showColumnCalculation(columnKey) {
     ...INVESTMENT_COLUMNS,
   ]);
   const dialog = document.querySelector("#investment-dialog");
-  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">COLUMN FORMULA</p><h2>${escapeHtml(labels[columnKey] ?? "Column")}</h2></div><button class="dialog-close" aria-label="Close calculation details">×</button></div><section class="detail-section column-calculation-details"><p class="detail-note">E(x, c, t) = x ÷ FXₜ if c = INR; otherwise x. FXₜ = INR per EUR at date t. Σ = sum. For XIRR, dᵢ = days from first cash flow; CFᵢ includes purchases, events, and latest value. INR formulas apply to INR-denominated holdings.</p><h3>EUR</h3><pre>${escapeHtml(eurExplanation)}</pre><h3>INR</h3><pre>${escapeHtml(inrExplanation)}</pre></section>`;
+  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">COLUMN FORMULA</p><h2>${escapeHtml(labels[columnKey] ?? "Column")}</h2></div><button class="dialog-close" aria-label="Close calculation details">×</button></div><section class="detail-section column-calculation-details"><p class="detail-note">EUR equivalent E(x, c, t) = x ÷ FXₜ when c = INR; x when c = EUR. FXₜ = INR per EUR at date t. Σ = sum. For XIRR, dᵢ = days from first cash flow; CFᵢ includes purchases, events, and latest value.</p><h3>EUR</h3><pre>${escapeHtml(eurExplanation)}</pre><h3>INR</h3><pre>${escapeHtml(inrExplanation)}</pre></section>`;
   dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
   dialog.onclick = (event) => {
     if (event.target === dialog) dialog.close();
   };
   dialog.showModal();
-}
-
-function countriesForAssets(assets) {
-  return [...new Set(assets.flatMap((asset) => asset.countryWeights.map(({ country }) => country)))].sort((a, b) => a.localeCompare(b));
 }
 
 function assetRows(assets, emptyMessage = "Import a workbook to see your investments.") {
@@ -913,18 +908,9 @@ function render() {
     .filter(([key]) => key !== excludedKey && key !== "importedOrder")
     .map(([key, label]) => `<option value="${key}" ${selectedKey === key ? "selected" : ""}>${label}</option>`)
     .join("");
-  const countries = countriesForAssets(metrics.assets);
-  if (selectedCountry && !countries.includes(selectedCountry)) selectedCountry = "";
-  const countryFilterMarkup = `<label class="sort-control"><span>COUNTRY</span><select id="country-filter" aria-label="Filter investment list by country"><option value="">All countries</option>${countries.map((country) => `<option value="${escapeHtml(country)}" ${selectedCountry === country ? "selected" : ""}>${escapeHtml(country)}</option>`).join("")}</select></label>`;
   const rankedAssets = sortBy === "importedOrder"
-    ? metrics.assets
+    ? [...metrics.assets].sort((a, b) => a.importedOrder - b.importedOrder)
     : rankAssets(metrics.assets, sortFields[sortBy], sortFields[sortThenBy]);
-  const visibleAssets = selectedCountry
-    ? rankedAssets.filter((asset) => asset.countryWeights.some(({ country, weight }) => country === selectedCountry && weight > 0))
-    : rankedAssets;
-  const investmentBreakdownCopy = selectedCountry
-    ? `Showing investments allocated to ${selectedCountry}. Portfolio metrics and charts remain overall.`
-    : "Realised includes sale profit, fees, dividends and interest. Total profit = realised + unrealised.";
   const columnToggleMarkup = INVESTMENT_COLUMNS.map(([key, label]) => `<label><input type="checkbox" data-column-toggle="${key}" ${visibleInvestmentColumns.has(key) ? "checked" : ""} /><span>${label}</span></label>`).join("");
   app.innerHTML = `
     <div class="shell">
@@ -975,10 +961,10 @@ function render() {
         </section>
 
         <section class="panel investments-panel">
-          <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">${escapeHtml(investmentBreakdownCopy)}</p></div>
-            ${hasInvestments ? `<div class="heading-tools">${countryFilterMarkup}<div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="importedOrder" ${sortBy === "importedOrder" ? "selected" : ""}>Workbook order</option><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking" ${sortBy === "importedOrder" ? "disabled" : ""}><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label><details class="column-visibility"><summary>Columns</summary><div class="column-visibility-options"><strong>Show columns</strong>${columnToggleMarkup}</div></details></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
+          <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">Realised includes sale profit, fees, dividends and interest. Total profit = realised + unrealised.</p></div>
+            ${hasInvestments ? `<div class="heading-tools"><div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="importedOrder" ${sortBy === "importedOrder" ? "selected" : ""}>Workbook order</option><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking" ${sortBy === "importedOrder" ? "disabled" : ""}><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label><details class="column-visibility"><summary>Columns</summary><div class="column-visibility-options"><strong>Show columns</strong>${columnToggleMarkup}</div></details></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
-          <div class="table-scroll-top" id="table-scroll-top" role="region" aria-label="Scroll investment table horizontally" aria-controls="investment-table" tabindex="0"><div></div></div><div class="table-wrap" id="investment-table-wrap"><table id="investment-table"><thead><tr><th><button type="button" class="column-help-button" data-column-help="investment" aria-label="How Investment values are calculated for EUR and INR">INVESTMENT</button></th>${INVESTMENT_COLUMNS.map(([key, label]) => `<th data-investment-column="${key}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}><button type="button" class="column-help-button" data-column-help="${key}" aria-label="How ${label} values are calculated for EUR and INR">${label.toUpperCase()}</button></th>`).join("")}</tr></thead><tbody>${assetRows(visibleAssets, selectedCountry ? `No investments allocated to ${selectedCountry}.` : "Import a workbook to see your investments.")}</tbody></table></div>
+          <div class="table-scroll-top" id="table-scroll-top" role="region" aria-label="Scroll investment table horizontally" aria-controls="investment-table" tabindex="0"><div></div></div><div class="table-wrap" id="investment-table-wrap"><table id="investment-table"><thead><tr><th><button type="button" class="column-help-button" data-column-help="investment" aria-label="How Investment values are calculated for EUR and INR">INVESTMENT</button></th>${INVESTMENT_COLUMNS.map(([key, label]) => `<th data-investment-column="${key}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}><button type="button" class="column-help-button" data-column-help="${key}" aria-label="How ${label} values are calculated for EUR and INR">${label.toUpperCase()}</button></th>`).join("")}</tr></thead><tbody>${assetRows(rankedAssets)}</tbody></table></div>
         </section>
 
         <section class="panel performance-panel additional-performance-panel"><div class="panel-heading"><div><p class="eyebrow">INVESTMENT COMPARISON</p><h2>Portfolio and selected investments</h2><p class="section-copy">${escapeHtml(chartSelectionDescription)}</p></div><span class="period-pill">${metrics.history.length ? `${metrics.history.length} MONTHS` : "MONTHLY VIEW"}</span></div>
@@ -1054,10 +1040,6 @@ function render() {
   });
   document.querySelector("#sort-then-select")?.addEventListener("change", (event) => {
     sortThenBy = event.target.value;
-    render();
-  });
-  document.querySelector("#country-filter")?.addEventListener("change", (event) => {
-    selectedCountry = event.target.value;
     render();
   });
   document.querySelectorAll("[data-column-toggle]").forEach((input) => {

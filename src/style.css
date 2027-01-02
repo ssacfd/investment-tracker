@@ -145,6 +145,9 @@ h2 { font: 600 16px system-ui, sans-serif; letter-spacing: -.035em; margin: 0; }
 .allocation-grid-spacer { min-height: 1px; }
 .type-allocation { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 10px; align-items: center; min-height: 237px; padding-top: 9px; }
 .type-pie { display: block; width: 150px; height: 150px; }
+.type-pie-total,.type-pie-total-label { pointer-events: none; }
+.type-pie-total { fill: #26352d; font: 700 10px system-ui, sans-serif; }
+.type-pie-total-label { fill: #929c94; font: 6px ui-monospace, monospace; letter-spacing: .08em; }
 .type-pie-segment:focus-visible path,.type-pie-segment:focus-visible circle { outline: none; stroke: #fff; stroke-width: 2; }
 .type-legend { display: grid; gap: 9px; }
 .type-legend-row,.type-legend-row > span { display: flex; align-items: center; gap: 8px; min-width: 0; }

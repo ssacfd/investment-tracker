@@ -71,6 +71,19 @@ test("ranks assets by the primary field, using a secondary field for ties", () =
   );
 });
 
+test("preserves workbook insertion order independently of profit sorting", () => {
+  const result = calculatePortfolio([
+    { month: "2025-01", investment: "Workbook first", contribution: 100, value: 100, currency: "EUR", inrPerEur: 1 },
+    { month: "2025-01", investment: "Workbook second", contribution: 100, value: 200, currency: "EUR", inrPerEur: 1 },
+  ]);
+  const workbookOrder = [...result.assets]
+    .sort((a, b) => a.importedOrder - b.importedOrder)
+    .map(({ investment }) => investment);
+
+  assert.deepEqual(workbookOrder, ["Workbook first", "Workbook second"]);
+  assert.equal(result.assets[0].investment, "Workbook second");
+});
+
 test("profit-reinvested amounts do not affect portfolio or investment XIRR", () => {
   const rows = [
     {
