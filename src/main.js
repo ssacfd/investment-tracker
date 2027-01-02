@@ -26,6 +26,21 @@ const INVESTMENT_COLUMNS = [
   ["absoluteReturn", "Absolute return"],
   ["xirr", "XIRR"],
 ];
+const COLUMN_CALCULATIONS = {
+  investment: ["Workbook investment name.", "Same investment name; INR holdings are shown on a separate INR row."],
+  type: ["Estimated from the investment name or corrected manually in investment details.", "The same type classification; it is not currency-dependent."],
+  totalInvested: ["Sum of monthly purchases converted at each purchase row's INR-per-EUR rate. Includes reinvested profit.", "Sum of the original INR purchases, including reinvested profit."],
+  ownMoneyInvested: ["Total invested minus profit reinvested, using purchase-rate EUR cost basis.", "Total INR purchases minus the INR profit portion marked as reinvested."],
+  profitReinvested: ["Profit portions entered in Profits_Reinvested, converted at the matching purchase rate.", "Profit portions entered in Profits_Reinvested, in original INR."],
+  currentlyInvested: ["Total EUR purchase cost basis minus sold cost basis translated at the recorded sale rate. Unavailable if a sale is missing its cost basis.", "Total original-currency purchase basis minus original-currency sale cost basis. Unavailable if a sale is missing its cost basis."],
+  currentValue: ["Latest Current_Value snapshot, converted using that snapshot's INR-per-EUR rate.", "Latest original-currency Current_Value snapshot."],
+  realized: ["Sale proceeds minus sale cost basis, plus dividends, interest, and signed fees, converted at each event's rate.", "Sale proceeds minus sale cost basis, plus dividends, interest, and signed fees in original currency."],
+  unrealized: ["Latest EUR current value minus remaining EUR cost basis. EUR cost basis uses purchase and sale event rates.", "Latest original-currency current value minus remaining original-currency cost basis."],
+  income: ["Positive dividends and interest converted at their event rates. Fees are not included in this breakdown; they are included in realised profit.", "Positive dividends and interest in original currency. Fees are not included in this breakdown; they are included in realised profit."],
+  totalProfit: ["Realised profit plus unrealised profit, in EUR.", "Realised profit plus unrealised profit, in original currency."],
+  absoluteReturn: ["Total profit divided by own money invested. Cumulative, not annualised.", "Original-currency total profit divided by original-currency own money invested. Cumulative, not annualised."],
+  xirr: ["Annualised money-weighted return from EUR cash flows and the latest EUR value.", "Annualised money-weighted return from original-currency cash flows and latest value."],
+};
 const app = document.querySelector("#app");
 const fileInput = document.createElement("input");
 fileInput.type = "file";
@@ -579,12 +594,12 @@ function countryAllocation(assets) {
   const segments = entries.map(({ country, amountEur }, index) => {
     const share = amountEur / total;
     const color = COLORS[index % COLORS.length];
-    const segment = `<circle class="donut-segment" cx="70" cy="70" r="52" fill="none" stroke="${color}" stroke-width="16" stroke-dasharray="${share * 326.73} ${326.73 - share * 326.73}" stroke-dashoffset="${-offset}"><title>${escapeHtml(country)} · ${percent(share)}</title></circle>`;
+    const segment = `<circle class="donut-segment" cx="70" cy="70" r="52" fill="none" stroke="${color}" stroke-width="16" stroke-dasharray="${share * 326.73} ${326.73 - share * 326.73}" stroke-dashoffset="${-offset}" role="button" tabindex="0" data-country-select="${escapeHtml(country)}" aria-label="Show investments allocated to ${escapeHtml(country)}"><title>${escapeHtml(country)} · ${percent(share)} · click to see investments</title></circle>`;
     offset += share * 326.73;
     return segment;
   }).join("");
-  const legend = entries.map(({ country, amountEur }, index) => `<div class="legend-row"><span class="legend-name"><i style="--swatch:${COLORS[index % COLORS.length]}"></i>${escapeHtml(country)}</span><strong>${percent(amountEur / total)}</strong></div>`).join("");
-  return `<div class="allocation"><svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Portfolio allocation by currently invested cost basis across countries">${segments}<text x="70" y="67" text-anchor="middle" class="donut-value">${money(total)}</text><text x="70" y="84" text-anchor="middle" class="donut-label">CURRENTLY INVESTED</text></svg><div class="legend">${legend}</div></div>`;
+  const legend = entries.map(({ country, amountEur }, index) => `<button type="button" class="legend-row" data-country-select="${escapeHtml(country)}" aria-label="Show investments allocated to ${escapeHtml(country)}"><span class="legend-name"><i style="--swatch:${COLORS[index % COLORS.length]}"></i>${escapeHtml(country)}</span><strong>${percent(amountEur / total)}</strong></button>`).join("");
+  return `<div class="allocation"><svg class="donut" viewBox="0 0 140 140" role="group" aria-label="Portfolio allocation by currently invested cost basis across countries">${segments}<text x="70" y="67" text-anchor="middle" class="donut-value">${money(total)}</text><text x="70" y="84" text-anchor="middle" class="donut-label">CURRENTLY INVESTED</text></svg><div class="legend">${legend}</div></div>`;
 }
 
 function investmentTypeAllocation(assets) {
@@ -611,13 +626,55 @@ function investmentTypeAllocation(assets) {
       path = `<path d="M ${center} ${center} L ${startX} ${startY} A ${radius} ${radius} 0 ${largeArc} 1 ${endX} ${endY} Z" fill="${color}"/>`;
     }
     angle = nextAngle;
-    return `<g>${path}<title>${escapeHtml(type)} · ${money(amountEur)} · ${percent(share)}</title></g>`;
+    return `<g class="type-pie-segment" role="button" tabindex="0" data-type-select="${escapeHtml(type)}" aria-label="Show all ${escapeHtml(type)} investments"><title>${escapeHtml(type)} · ${money(amountEur)} · ${percent(share)} · click to see investments</title>${path}</g>`;
   }).join("");
   const legend = entries.map(({ type, amountEur }) => {
     const color = COLORS[INVESTMENT_TYPES.indexOf(type) % COLORS.length];
-    return `<div class="type-legend-row"><span><i style="--swatch:${color}"></i>${escapeHtml(type)}</span><strong>${money(amountEur)} · ${percent(amountEur / total)}</strong></div>`;
+    return `<button type="button" class="type-legend-row" data-type-select="${escapeHtml(type)}"><span><i style="--swatch:${color}"></i>${escapeHtml(type)}</span><strong>${money(amountEur)} · ${percent(amountEur / total)}</strong></button>`;
   }).join("");
-  return `<div class="type-allocation"><svg class="type-pie" viewBox="0 0 170 170" role="img" aria-label="Currently invested cost basis by investment type">${segments}</svg><div class="type-legend">${legend}</div></div><p class="allocation-note">Currently invested cost basis · EUR. Holdings with unavailable sale cost basis are omitted.</p>`;
+  return `<div class="type-allocation"><svg class="type-pie" viewBox="0 0 170 170" role="group" aria-label="Currently invested cost basis by investment type">${segments}</svg><div class="type-legend">${legend}</div></div><p class="allocation-note">Currently invested cost basis · EUR. Holdings with unavailable sale cost basis are omitted.</p>`;
+}
+
+function investmentTypeFor(asset) {
+  const type = portfolio.investmentTypes?.[asset.investment] ?? guessInvestmentType(asset.investment);
+  return INVESTMENT_TYPES.includes(type) ? type : "Unclassified";
+}
+
+function showInvestmentTypeInvestments(type, assets) {
+  const matchingAssets = assets.filter((asset) => investmentTypeFor(asset) === type);
+  const rows = matchingAssets.map((asset) => `<tr><td><button type="button" class="asset-link" data-type-investment="${escapeHtml(asset.investment)}">${escapeHtml(asset.investment)}</button></td><td>${displayMoney(asset.currentlyInvestedEur)}</td><td>${money(asset.valueEur)}</td></tr>`).join("");
+  const dialog = document.querySelector("#investment-dialog");
+  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">INVESTMENT TYPE</p><h2>${escapeHtml(type)}</h2><p class="detail-subtitle">${matchingAssets.length} investment${matchingAssets.length === 1 ? "" : "s"} · all countries</p></div><button class="dialog-close" aria-label="Close investments">×</button></div><section class="detail-section"><div class="detail-table-wrap"><table><thead><tr><th>INVESTMENT</th><th>CURRENTLY INVESTED</th><th>CURRENT VALUE</th></tr></thead><tbody>${rows || '<tr><td colspan="3">No investments in this type.</td></tr>'}</tbody></table></div></section>`;
+  dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
+  dialog.querySelectorAll("[data-type-investment]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const asset = matchingAssets.find((entry) => entry.investment === button.dataset.typeInvestment);
+      if (asset) showInvestmentDetails(asset);
+    });
+  });
+  dialog.onclick = (event) => {
+    if (event.target === dialog) dialog.close();
+  };
+  dialog.showModal();
+}
+
+function showColumnCalculation(columnKey) {
+  const [eurExplanation, inrExplanation] = COLUMN_CALCULATIONS[columnKey] ?? [
+    "This value is not calculated.",
+    "This value is not calculated.",
+  ];
+  const labels = Object.fromEntries([
+    ["investment", "Investment"],
+    ["type", "Type"],
+    ...INVESTMENT_COLUMNS,
+  ]);
+  const dialog = document.querySelector("#investment-dialog");
+  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">COLUMN CALCULATION</p><h2>${escapeHtml(labels[columnKey] ?? "Column")}</h2></div><button class="dialog-close" aria-label="Close calculation details">×</button></div><section class="detail-section column-calculation-details"><p class="detail-note">INR values apply to INR-denominated holdings; EUR-only holdings do not have a separate INR value.</p><h3>EUR</h3><p>${escapeHtml(eurExplanation)}</p><h3>INR</h3><p>${escapeHtml(inrExplanation)}</p></section>`;
+  dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
+  dialog.onclick = (event) => {
+    if (event.target === dialog) dialog.close();
+  };
+  dialog.showModal();
 }
 
 function countriesForAssets(assets) {
@@ -625,15 +682,17 @@ function countriesForAssets(assets) {
 }
 
 function assetRows(assets, emptyMessage = "Import a workbook to see your investments.") {
-  if (!assets.length) return `<tr><td colspan="12" class="table-empty">${escapeHtml(emptyMessage)}</td></tr>`;
+  if (!assets.length) return `<tr><td colspan="13" class="table-empty">${escapeHtml(emptyMessage)}</td></tr>`;
   return assets.map((asset, index) => {
     const investmentName = escapeHtml(asset.investment);
     const country = escapeHtml(asset.country);
+    const investmentType = escapeHtml(investmentTypeFor(asset));
     const rank = String(index + 1).padStart(2, "0");
     const currencyStack = (eur, inr, eurClass = "", inrClass = "") => `<span class="currency-stack"><span class="currency-stack-primary ${eurClass}"><small>EUR</small>${eur}</span><span class="currency-stack-secondary ${inrClass}"><small>INR</small>${inr}</span></span>`;
     const cell = (key, content, className = "") => `<td data-investment-column="${key}" class="${className}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}>${content}</td>`;
     const eurRow = `<tr class="eur-investment-row">
       <td><span class="rank">${asset.originalCurrency === "INR" ? "&nbsp;" : rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details in EUR">${investmentName}</button><span class="asset-country">${asset.originalCurrency === "INR" ? `EUR equivalent · ${country}` : country}</span></td>
+      <td class="investment-type-cell">${investmentType}</td>
       ${cell("totalInvested", money(asset.contributionEur))}
       ${cell("ownMoneyInvested", money(asset.externalInvestedEur))}
       ${cell("profitReinvested", money(asset.reinvestedEur))}
@@ -649,6 +708,7 @@ function assetRows(assets, emptyMessage = "Import a workbook to see your investm
     if (asset.originalCurrency !== "INR") return eurRow;
     return `<tr class="inr-investment-row">
       <td><span class="rank">${rank}</span><button class="asset-link" data-investment="${investmentName}" aria-label="View ${investmentName} details">${investmentName}</button><span class="asset-country">EUR equivalent above · INR below · ${country}</span></td>
+      <td class="investment-type-cell">${investmentType}</td>
       ${cell("totalInvested", currencyStack(money(asset.contributionEur), moneyInr(asset.originalContribution)))}
       ${cell("ownMoneyInvested", currencyStack(money(asset.externalInvestedEur), moneyInr(asset.externalInvestedOriginal)))}
       ${cell("profitReinvested", currencyStack(money(asset.reinvestedEur), moneyInr(asset.originalReinvested)))}
@@ -887,15 +947,15 @@ function render() {
             <div class="chart-legend"><span><i class="legend-value"></i> Portfolio value</span><span><i class="legend-contributions"></i> Cumulative contributions</span><span><i class="legend-xirr"></i> Portfolio XIRR</span></div>
           </article>
           <article class="panel allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Country allocation</h2></div><span class="subtle-label">BY CURRENTLY INVESTED</span></div>${countryAllocation(metrics.assets)}</article>
+          <div class="allocation-grid-spacer" aria-hidden="true"></div>
+          <article class="panel allocation-panel type-allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHAT IT'S INVESTED IN</p><h2>Investment types</h2></div><span class="subtle-label">ALL COUNTRIES</span></div>${investmentTypeAllocation(metrics.assets)}</article>
         </section>
-
-        <section class="panel type-allocation-panel"><div class="panel-heading"><div><p class="eyebrow">WHAT IT'S INVESTED IN</p><h2>Investment types</h2><p class="section-copy">Estimated from investment names; update a type in investment details.</p></div><span class="subtle-label">ALL COUNTRIES</span></div>${investmentTypeAllocation(metrics.assets)}</section>
 
         <section class="panel investments-panel">
           <div class="panel-heading investments-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Investment breakdown</h2><p class="section-copy">${escapeHtml(investmentBreakdownCopy)}</p></div>
             ${hasInvestments ? `<div class="heading-tools">${countryFilterMarkup}<div class="sort-controls"><label class="sort-control"><span>RANK BY</span><select id="sort-select" aria-label="Primary ranking"><option value="importedOrder" ${sortBy === "importedOrder" ? "selected" : ""}>Workbook order</option><option value="invested" ${sortBy === "invested" ? "selected" : ""}>Total invested</option>${sortOptionMarkup(sortBy, "invested")}</select></label><label class="sort-control"><span>THEN BY</span><select id="sort-then-select" aria-label="Secondary ranking" ${sortBy === "importedOrder" ? "disabled" : ""}><option value="">None</option>${sortOptionMarkup(sortThenBy, sortBy)}</select></label><details class="column-visibility"><summary>Columns</summary><div class="column-visibility-options"><strong>Show columns</strong>${columnToggleMarkup}</div></details></div><div class="total-profit"><span>TOTAL PROFIT</span><strong class="${signedClass(metrics.totalProfitEur)}">${displayMoney(metrics.totalProfitEur)}</strong></div></div>` : ""}
           </div>
-          <div class="table-scroll-top" id="table-scroll-top" role="region" aria-label="Scroll investment table horizontally" aria-controls="investment-table" tabindex="0"><div></div></div><div class="table-wrap" id="investment-table-wrap"><table id="investment-table"><thead><tr><th>INVESTMENT</th>${INVESTMENT_COLUMNS.map(([key, label]) => `<th data-investment-column="${key}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}>${label.toUpperCase()}</th>`).join("")}</tr></thead><tbody>${assetRows(visibleAssets, selectedCountry ? `No investments allocated to ${selectedCountry}.` : "Import a workbook to see your investments.")}</tbody></table></div>
+          <div class="table-scroll-top" id="table-scroll-top" role="region" aria-label="Scroll investment table horizontally" aria-controls="investment-table" tabindex="0"><div></div></div><div class="table-wrap" id="investment-table-wrap"><table id="investment-table"><thead><tr><th><button type="button" class="column-help-button" data-column-help="investment" aria-label="How Investment values are calculated for EUR and INR">INVESTMENT</button></th><th><button type="button" class="column-help-button" data-column-help="type" aria-label="How Type values are calculated for EUR and INR">TYPE</button></th>${INVESTMENT_COLUMNS.map(([key, label]) => `<th data-investment-column="${key}" ${visibleInvestmentColumns.has(key) ? "" : "hidden"}><button type="button" class="column-help-button" data-column-help="${key}" aria-label="How ${label} values are calculated for EUR and INR">${label.toUpperCase()}</button></th>`).join("")}</tr></thead><tbody>${assetRows(visibleAssets, selectedCountry ? `No investments allocated to ${selectedCountry}.` : "Import a workbook to see your investments.")}</tbody></table></div>
         </section>
 
         <section class="panel performance-panel additional-performance-panel"><div class="panel-heading"><div><p class="eyebrow">INVESTMENT COMPARISON</p><h2>Portfolio and selected investments</h2><p class="section-copy">${escapeHtml(chartSelectionDescription)}</p></div><span class="period-pill">${metrics.history.length ? `${metrics.history.length} MONTHS` : "MONTHLY VIEW"}</span></div>
@@ -910,6 +970,33 @@ function render() {
   bindChartInteraction(metrics.history);
   bindTableScrolling();
   bindInteractiveChart("detailed-performance-chart", metrics.history, performanceSeries);
+  document.querySelectorAll("[data-country-select]").forEach((control) => {
+    const selectCountry = () => {
+      selectedCountry = control.dataset.countrySelect;
+      render();
+      document.querySelector("#investment-table")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    control.addEventListener("click", selectCountry);
+    control.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectCountry();
+      }
+    });
+  });
+  document.querySelectorAll("[data-type-select]").forEach((control) => {
+    const showType = () => showInvestmentTypeInvestments(control.dataset.typeSelect, metrics.assets);
+    control.addEventListener("click", showType);
+    control.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        showType();
+      }
+    });
+  });
+  document.querySelectorAll("[data-column-help]").forEach((button) => {
+    button.addEventListener("click", () => showColumnCalculation(button.dataset.columnHelp));
+  });
   document.querySelectorAll("[data-investment-toggle]").forEach((button) => {
     button.addEventListener("click", () => {
       const investment = button.dataset.investmentToggle;
