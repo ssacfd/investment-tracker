@@ -240,9 +240,13 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .detail-section { padding: 19px 25px 22px; }
 .detail-section + .detail-section { border-top: 1px solid var(--line); }
 .detail-section h3 { margin: 0 0 12px; font: 600 13px system-ui, sans-serif; }
-.column-calculation-details h3 { margin: 12px 0 4px; color: #46534a; font: 600 9px ui-monospace, monospace; letter-spacing: .1em; }
-.column-calculation-details h3:first-child { margin-top: 0; }
-.column-calculation-details pre { margin: 0; color: #46534a; font: 11px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.column-calculation-details { display: grid; gap: 12px; }
+.column-calculation-intro { margin: 0 0 3px; color: #59665c; font-size: 12px; line-height: 1.6; }
+.column-calculation-card { padding: 14px 16px; border: 1px solid #e5eae4; border-radius: 8px; background: #fbfcfa; }
+.column-calculation-card h3 { margin: 0 0 11px; color: #34493b; font-size: 13px; }
+.column-formula-label { display: block; margin-bottom: 5px; color: #78847b; font: 600 9px ui-monospace, monospace; letter-spacing: .08em; }
+.column-formula { display: block; padding: 10px 12px; border: 1px solid #e5eae4; border-radius: 6px; color: #294d3d; background: #fff; font: 500 12px/1.65 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.column-calculation-card p { margin: 9px 0 0; color: #59665c; font-size: 12px; line-height: 1.55; }
 .detail-section .chart-controls { margin-top: 0; }
 .column-mapping-dialog { width: min(760px, calc(100vw - 28px)); }
 .column-mapping-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }

@@ -27,18 +27,54 @@ const INVESTMENT_COLUMNS = [
   ["xirr", "XIRR"],
 ];
 const COLUMN_CALCULATIONS = {
-  investment: ["Investment = workbook investment name", "Investment = workbook investment name"],
-  totalInvested: ["= Σ E(purchaseᵢ, currencyᵢ, dateᵢ)", "= Σ original-currency purchasesᵢ"],
-  ownMoneyInvested: ["= total invested − profit reinvested", "= total invested − profit reinvested"],
-  profitReinvested: ["= Σ E(reinvested profitᵢ, currencyᵢ, purchase dateᵢ)", "= Σ original-currency reinvested profitᵢ"],
-  currentlyInvested: ["INR: = (Σ EUR purchase cost basis ÷ Σ INR purchase basis) × (Σ INR purchases − Σ INR sold cost basis); EUR: = Σ EUR purchases − Σ EUR sold cost basis; unavailable if any sale cost basis is missing", "= Σ original-currency purchases − Σ original-currency sold cost basis; unavailable if any sale cost basis is missing"],
-  currentValue: ["= E(latest snapshot, currency, snapshot date)", "= latest original-currency snapshot"],
-  realized: ["= Σ E(sale proceedsᵢ, currencyᵢ, dateᵢ) − Σ E(sold cost basisᵢ, currencyᵢ, dateᵢ) + Σ E(incomeⱼ + signed feesⱼ, currencyⱼ, dateⱼ)", "= Σ sale proceedsᵢ − Σ sold cost basisᵢ + Σ incomeⱼ + Σ signed feesⱼ"],
-  unrealized: ["= latest EUR value − currently invested EUR cost basis", "= latest original-currency value − currently invested original-currency cost basis"],
-  income: ["= Σ E(positive dividends and interestᵢ, currencyᵢ, dateᵢ)", "= Σ positive original-currency dividends and interestᵢ"],
-  totalProfit: ["= realised + unrealised", "= realised + unrealised"],
-  absoluteReturn: ["= total profit ÷ own money invested × 100%", "= total profit ÷ own money invested × 100%"],
-  xirr: ["Σ(CFᵢ ÷ (1 + r)^(dᵢ/365)) = 0; solve for r using EUR cash flows", "Σ(CFᵢ ÷ (1 + r)^(dᵢ/365)) = 0; solve for r using original-currency cash flows"],
+  investment: [
+    { formula: "Workbook investment name", explanation: "Shown as entered in the imported workbook." },
+    { formula: "Workbook investment name", explanation: "Shown as entered in the imported workbook." },
+  ],
+  totalInvested: [
+    { formula: "Σ EUR purchases + Σ (INR purchases ÷ purchase-row INR per EUR)", explanation: "Add every monthly purchase. Convert each INR purchase using the rate on that purchase row." },
+    { formula: "Σ original-currency purchases", explanation: "Add every monthly purchase in its original currency." },
+  ],
+  ownMoneyInvested: [
+    { formula: "Total invested − profit reinvested", explanation: "Remove the part of purchases funded by reinvested profit." },
+    { formula: "Total invested − profit reinvested", explanation: "Remove the part of purchases funded by reinvested profit." },
+  ],
+  profitReinvested: [
+    { formula: "Σ reinvested profit portions converted at each purchase-row rate", explanation: "Add only the purchase amounts marked as funded by reinvested profit." },
+    { formula: "Σ original-currency reinvested profit portions", explanation: "Add the reinvested-profit amounts in their original currency." },
+  ],
+  currentlyInvested: [
+    { formula: "INR holding: remaining INR basis × (EUR purchase basis ÷ INR purchase basis)\nEUR holding: EUR purchases − EUR sold cost basis", explanation: "For INR, the remaining cost basis uses the weighted-average purchase exchange rate. For EUR, subtract the cost basis of sold units. Unavailable if any sale is missing its cost basis." },
+    { formula: "Original-currency purchases − original-currency sold cost basis", explanation: "Subtract the original-currency cost basis of sold units. Unavailable if any sale is missing its cost basis." },
+  ],
+  currentValue: [
+    { formula: "Latest EUR snapshot\nor latest INR snapshot ÷ snapshot INR per EUR", explanation: "Use the latest value row. Convert an INR value with the exchange rate from that same row." },
+    { formula: "Latest original-currency snapshot", explanation: "Use the investment's latest value row without converting its currency." },
+  ],
+  realized: [
+    { formula: "Σ (sale proceeds − sold cost basis) + Σ income and signed fees\nConvert each INR event using its event-date rate", explanation: "Sale proceeds and sold cost basis use the rate recorded for that sale. Income and fees use their own event rates; fees are negative." },
+    { formula: "Σ (sale proceeds − sold cost basis) + Σ income and signed fees", explanation: "Add sale gains, income, and signed fees in the original currency. Fees are negative." },
+  ],
+  unrealized: [
+    { formula: "Latest EUR value − remaining EUR cost basis", explanation: "The remaining cost basis uses the formula shown under Currently invested. The latest INR value uses its snapshot-date exchange rate." },
+    { formula: "Latest original-currency value − remaining original-currency cost basis", explanation: "Compare the latest value with the purchase cost basis still held." },
+  ],
+  income: [
+    { formula: "Σ positive dividends and interest, converted at each event rate", explanation: "Add dividends and interest only. Fees are shown separately in realised profit." },
+    { formula: "Σ positive original-currency dividends and interest", explanation: "Add dividends and interest only. Fees are shown separately in realised profit." },
+  ],
+  totalProfit: [
+    { formula: "Realised profit + unrealised profit", explanation: "Combine profit from completed sales and income with profit or loss on current holdings." },
+    { formula: "Realised profit + unrealised profit", explanation: "Combine profit from completed sales and income with profit or loss on current holdings." },
+  ],
+  absoluteReturn: [
+    { formula: "Total profit ÷ own money invested × 100%", explanation: "Cumulative profit as a percentage of purchases not funded by reinvested profit." },
+    { formula: "Total profit ÷ own money invested × 100%", explanation: "Cumulative profit as a percentage of purchases not funded by reinvested profit." },
+  ],
+  xirr: [
+    { formula: "Σ [cash flow ÷ (1 + annual return)^(days ÷ 365)] = 0", explanation: "Solve for the annual return. Contributions are negative cash flows; sales, income, fees, and the latest value use their recorded signs." },
+    { formula: "Σ [cash flow ÷ (1 + annual return)^(days ÷ 365)] = 0", explanation: "Solve for the annual return using original-currency cash flows. Contributions are negative; the latest value is positive." },
+  ],
 };
 const app = document.querySelector("#app");
 const fileInput = document.createElement("input");
@@ -690,16 +726,17 @@ function percentOfCountry(country, assets) {
 }
 
 function showColumnCalculation(columnKey) {
-  const [eurExplanation, inrExplanation] = COLUMN_CALCULATIONS[columnKey] ?? [
-    "This value is not calculated.",
-    "This value is not calculated.",
+  const [eurCalculation, originalCalculation] = COLUMN_CALCULATIONS[columnKey] ?? [
+    { formula: "Not available", explanation: "This value is not calculated." },
+    { formula: "Not available", explanation: "This value is not calculated." },
   ];
   const labels = Object.fromEntries([
     ["investment", "Investment"],
     ...INVESTMENT_COLUMNS,
   ]);
   const dialog = document.querySelector("#investment-dialog");
-  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">COLUMN FORMULA</p><h2>${escapeHtml(labels[columnKey] ?? "Column")}</h2></div><button class="dialog-close" aria-label="Close calculation details">×</button></div><section class="detail-section column-calculation-details"><p class="detail-note">EUR equivalent E(x, c, t) = x ÷ FXₜ when c = INR; x when c = EUR. FXₜ = INR per EUR at date t. Σ = sum. For XIRR, dᵢ = days from first cash flow; CFᵢ includes purchases, events, and latest value.</p><h3>EUR</h3><pre>${escapeHtml(eurExplanation)}</pre><h3>INR</h3><pre>${escapeHtml(inrExplanation)}</pre></section>`;
+  const calculationCard = (title, calculation) => `<article class="column-calculation-card"><h3>${title}</h3><span class="column-formula-label">FORMULA</span><code class="column-formula">${escapeHtml(calculation.formula)}</code><p>${escapeHtml(calculation.explanation)}</p></article>`;
+  dialog.innerHTML = `<div class="detail-dialog-header"><div><p class="eyebrow">HOW THIS VALUE IS CALCULATED</p><h2>${escapeHtml(labels[columnKey] ?? "Column")}</h2></div><button class="dialog-close" aria-label="Close calculation details">×</button></div><section class="detail-section column-calculation-details"><p class="column-calculation-intro">Each formula is for one investment. INR amounts convert to EUR as <strong>INR amount ÷ INR per EUR rate</strong>, using the rate from the matching purchase, event, or value row. EUR amounts stay unchanged. Σ means “add all matching amounts.”</p>${calculationCard("EUR amount", eurCalculation)}${calculationCard("Original-currency amount", originalCalculation)}</section>`;
   dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
   dialog.onclick = (event) => {
     if (event.target === dialog) dialog.close();
