@@ -51,3 +51,7 @@ Prefer keeping input validation/normalization in the importer and calculation lo
 - Keep workbook data local to the browser. Import replaces the portfolio saved in that browser's local storage; clearing browser site data can erase it. Do not add upload, sync, or remote persistence without an explicit product decision.
 
 When changing importer or analytics behavior, add or update focused tests in the existing test files and update the relevant user-facing guide if the workbook contract or displayed calculation changes.
+
+## Release workflow
+
+For each completed code or documentation change requested in this repository, validate it, commit the changes, and push to `main`. Verify the GitHub Pages workflow deploys successfully; if the push-triggered run does not deploy, trigger `pages.yml` manually with `workflow_dispatch` and verify that run instead.
